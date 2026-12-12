@@ -96,6 +96,11 @@ const myBoard=(()=>{
   const d=data(c,scope),tools='<div class="mb-tools">'+(i?button("前移","up",i,"link"):"")+(i<n-1?button("后移","down",i,"link"):"")+button("配置","edit",i,"link")+'</div>';
   const start='<section class="mb-card '+(c.wide?"mb-wide":"")+'" data-card="'+i+'"><div class="bar"><strong draggable="true" title="拖动标题调整顺序">⠿　'+esc(d?heading(c):"字段已停用")+'</strong>'+tools+'</div>';
   if(!d)return start+'<p>请选择可用字段，或重新启用原字段。</p></section>';
+  if(!d.rows.length&&scope.fs.length===1&&c.source!==sources[2]&&!db[c.source].includes(scope.fs[0])){
+   const f=scope.fs[0],label=db.自管基金.includes(f)?"自管基金":"参股基金";
+   return start+'<small>'+esc(c.source)+'</small><p>已选择'+label+'「'+esc(f.基金简称||f.基金名称)+'」。该图表统计'+esc(c.source)+'，全库共 '+db[c.source].length+' 支。</p>'+
+    btn("查看全部基金","cloudGo",JSON.stringify(["驾驶舱","","我的看板"]),"link")+'</section>';
+  }
   const m=c.metric,u=unit(m),max=Math.max(1e-12,...d.groups.map(g=>Math.abs(g.value||0)));
   const header='<small>'+esc(c.source+" · "+customFields.label(m))+'</small><div>'+button(fmt(d.value)+u,"rows",i,"mb-total")+'<small>'+d.rows.length+' 条档案 · '+d.missing+' 条未计入</small></div>';
   const lines=d.groups.map((g,j)=>{

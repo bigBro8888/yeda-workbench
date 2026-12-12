@@ -44,7 +44,7 @@ function analysisCompanies(){
   for(const row of db.notes[owner]?.财务情况||[])c.records.push({...row,owner,origin:"披露底稿"});
  }
  const companies=[...groupsByKey.values()];
- if(!team)companies.unshift(analysisSample());
+ if(!team&&!(typeof showingDemo!=="undefined"&&showingDemo&&companies.length))companies.unshift(analysisSample());
  return companies;
 }
 function analysisValue(row,key){

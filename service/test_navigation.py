@@ -191,7 +191,10 @@ class NavigationTest(unittest.TestCase):
             localStorage.setItem('yeda.equity.reference.1', value);
             return value;
         }""")
+        # The shared entry always opens the demo. Originals are behind the explicit selector.
         self.page.reload()
+        self.assertTrue(self.page.evaluate("showingDemo"))
+        self.page.goto(self.base.replace("#", "?demo=0#") + quote("首页"))
         self.assertFalse(self.page.evaluate("showingDemo"))
         self.assertEqual(self.page.evaluate("db.自管基金[0].基金简称"), "保留的档案")
         self.page.goto(self.base.replace("#", "?demo=1#") + quote("首页"))
@@ -204,8 +207,107 @@ class NavigationTest(unittest.TestCase):
         self.page.reload()
         self.assertEqual(self.page.evaluate("db.自管基金[0].基金简称"), "独立演示修改")
         self.assertEqual(self.page.evaluate("localStorage.getItem('yeda.equity.reference.1')"), legacy)
-        self.page.goto(self.base + quote("自管基金"))
+        self.page.goto(self.base.replace("#", "?demo=0#") + quote("自管基金"))
         self.assertEqual(self.page.evaluate("db.自管基金[0].基金简称"), "保留的档案")
+
+    def test_returning_visitor_and_fund_details(self):
+        self.page.goto(self.base + quote("首页"))
+        before = self.page.evaluate("""() => {
+            const archive = investor.example();
+            const previous = demoData.create();
+            previous.自管基金[0].基金简称 = "上版演示修改";
+            localStorage.setItem("yeda.equity.reference.1", JSON.stringify(archive));
+            localStorage.setItem("yeda.showcase.v1", JSON.stringify(previous));
+            return [JSON.stringify(archive), JSON.stringify(previous)];
+        }""")
+        path = quote("参股基金/参股基金2")
+        self.page.goto(self.base.replace("#", "?v=prd#") + path)
+        mode = self.page.locator("#data-mode")
+        expect(mode).to_have_value("1")
+        expect(self.view.locator(".rv-title h1")).to_have_text("新源成长基金联合投资合伙企业（有限合伙）")
+        expect(self.view.locator(".rv-empty,.iv-none")).to_have_count(0)
+        expect(self.view).to_contain_text("临湾数字产业基金")
+        expect(self.view).to_contain_text("辰屿微电")
+        for label in ["投资人出资", "资金流水"]:
+            block = self.view.locator(".rv-block").filter(has_text=label).first
+            self.assertGreater(block.locator("tbody tr").count(), 0)
+        expect(self.view.locator(".rv-fields")).not_to_have_count(0)
+        self.assertNotIn("—", self.view.locator(".rv-fields dd").all_text_contents())
+        for value in ["0", "previous", "1"]:
+            mode.select_option(value)
+            self.page.wait_for_url(lambda url: url.endswith("&demo=" + value + "#" + path), timeout=5000)
+            expect(mode).to_have_value(value)
+            self.assertEqual(self.page.evaluate("rid"), "参股基金2")
+            if value == "0":
+                self.assertFalse(self.page.evaluate("showingDemo"))
+                expect(self.view.locator(".rv-empty")).to_have_count(2)
+            elif value == "previous":
+                self.assertEqual(self.page.evaluate("db.自管基金[0].基金简称"), "上版演示修改")
+        expect(self.view.locator(".rv-empty")).to_have_count(0)
+        self.assertEqual(before, self.page.evaluate("""["yeda.equity.reference.1","yeda.showcase.v1"]
+                         .map(k => localStorage.getItem(k))"""))
+
+    def test_showcase_ledger_and_detail_coverage(self):
+        self.page.goto(self.base + quote("自管基金"))
+        missing = self.page.evaluate("""() => {
+            const missing = [];
+            for (const name of Object.keys(ledgerLayout)) {
+                const cols = ledgerColumns(ledgerSchema(name)), rows = ledgerRows(name);
+                if (!rows.length) missing.push(name);
+                for (const row of rows) for (const col of cols) {
+                    const value = ledgerValue(row, col, name);
+                    if (value == null || ["", "—", "NaN", "undefined"].includes(String(value)))
+                        missing.push([name, row.id, col.key]);
+                }
+            }
+            for (const kind of ["自管基金", "参股基金", "直投项目管理"]) {
+                page = kind;
+                for (const r of db[kind]) {
+                    rid = r.id;
+                    for (const mode of (proj() ? ["pre","post"] : [""])) {
+                        detailMode = mode;
+                        const docs = db.notes[r.id].文档资料;
+                        for (const doc of docs) {
+                            if (demoData.file(doc.id).size < 180) missing.push(doc.id);
+                        }
+                        for (const category of documentCategories(docs)) {
+                            if (!docs.some(doc=>doc.类别 === category)) missing.push([r.id, category]);
+                        }
+                        for (const [section, tabs] of Object.entries(currentGroups())) {
+                            for (const tab of tabs.length ? tabs : [""]) {
+                                group = section;
+                                sub = tab;
+                                const el = document.createElement("div");
+                                el.innerHTML = detailPage(r);
+                                if (el.querySelector(".empty, .rv-empty, .iv-none") ||
+                                    (sub && !el.querySelector("tbody tr")))
+                                    missing.push([kind,r.id,section,tab]);
+                            }
+                        }
+                    }
+                }
+            }
+            return missing;
+        }""")
+        self.assertEqual(missing, [])
+
+    def test_each_portfolio_report(self):
+        self.page.goto(self.base + quote("投资报告"))
+        failed = self.page.evaluate("""() => {
+            const titles = Array.from(document.querySelectorAll(".iv-type-list button"), b=>b.textContent);
+            const failed = [];
+            for (const fund of allFunds()) for (const kind of titles) {
+                rid = fund.id;
+                group = kind;
+                const doc = document.createElement("div");
+                doc.innerHTML = investor.screen(true);
+                if (doc.querySelector(".empty") || !doc.querySelector(".qr-cover") ||
+                    !doc.querySelector("tbody tr") || !doc.textContent.includes(fund.基金名称) ||
+                    /NaN|undefined/.test(doc.textContent)) failed.push([fund.id, kind]);
+            }
+            return failed;
+        }""")
+        self.assertEqual(failed, [])
 
     def test_showcase_related_books(self):
         self.page.goto(self.base.replace("#", "?demo=1#") + quote("数据穿透"))
@@ -240,6 +342,13 @@ class NavigationTest(unittest.TestCase):
         }""")
         self.assertIn("虚拟演示数据", text)
         self.assertIn("累计投资成本", text)
+        self.button("会议纪要").click()
+        with self.page.expect_download() as result:
+            self.view.locator(".docList tbody").get_by_role("button", name="下载").first.click()
+        memo = result.value.path().read_text(encoding="utf-8-sig")
+        self.assertIn("三季度经营专题会", memo)
+        self.assertIn("会议结果", memo)
+        self.assertNotIn("[object Object]", memo)
 
     def test_mobile_category_and_menu(self):
         self.page.set_viewport_size({"width": 390, "height": 844})

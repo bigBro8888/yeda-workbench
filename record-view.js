@@ -39,13 +39,37 @@ const recordView=(()=>{
   return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div>'+
    '<div class="rv-title"><h1>'+show(title)+'</h1>'+meta+'</div><div class="rv-tools" role="group" aria-label="档案操作">'+tools+'</div></div>'+tabs+'</div>';
  }
+ // A direct-only portfolio has no child-fund ledger. Show the actual positions
+ // separately, without manufacturing a child fund or a completed payment.
+ function related(r){
+  const positions=rows(r,"已投项目信息");
+  if(fund()&&sub==="已投子基金信息"&&positions.length){
+   return '<div class="rv-context"><div class="bar"><strong>直接投资组合 · '+positions.length+' 个项目</strong>'+
+    link("查看已投项目",page,r.id,"基金投资情况","已投项目信息")+'</div><p>该基金未登记下级基金。下表列出本基金直接投资的项目，金额单位为万元。</p>'+
+    table(["项目名称","投资状态","首次出资日期","累计投资","最新估值"],positions.map(x=>{
+     const p=investor.resolve(db,"已投项目信息",x);
+     return [p?link(p.项目名称,"直投项目管理",p.id):show(x.项目名称),show(x.项目状态),show(x.首次出资日期),num(x["累计已投金额（万元）"]),num(x["最新估值（万元）"])];
+    }))+'</div>';
+  }
+  if(pendingInvestment(r)&&["项目估值","资金流水","项目回收款"].includes(sub)){
+   const info=sub==="项目估值"?["投前估值","投后估值","拟投资金额"]:sub==="项目回收款"?["拟投资金额","累计出资金额","投资方式"]:["出资主体","拟投资金额","累计出资金额"];
+   const fields=["项目状态","投资轮次",...info];
+   const step=link("查看"+r.项目状态,page,r.id,"投资流程",r.项目状态,"pre");
+   return '<div class="rv-context"><div class="bar"><strong>投前方案 · '+show(r.企业简称)+'</strong>'+step+'</div>'+
+    '<p>项目尚未出资，以下为拟投方案，金额单位为万元。'+({项目估值:"投后估值为本轮测算值。",资金流水:"实际付款后按凭证登记流水。",项目回收款:"收到分红或退出款后登记回收明细。"})[sub]+'</p>'+
+    table(fields,[fields.map(k=>typeof r[k]==="number"?num(r[k]):show(r[k]))])+'</div>';
+  }
+  return "";
+ }
  function overview(r){
   const f=fund();
   const jump=(text,g,s,mode="post")=>link(text,page,r.id,g,s,f?"":mode);
   const keys=f?fundFields:[...new Set([...fields.直投项目管理.split(" "),...enterpriseFields])];
   const main=(f?"基金类型 基金管理人 所属公司 所属部门 基金级别 成立时间":"企业全称 清科行业 投资轮次 投资方式 出资主体 首次出资日期").split(" ");
-  const legal=["统一社会信用代码","法定代表人或执行事务合伙人","工商登记时间",f?"基金注册地址":"注册地址"];
-  const extra=keys.filter(k=>!main.includes(k)&&!legal.includes(k));
+  const legal=["统一社会信用代码","法定代表人或执行事务合伙人",f?"工商登记时间":"成立日期",f?"基金注册地址":"注册地址"];
+  if(pendingInvestment(r))main[5]="项目状态";
+  const extra=keys.filter(k=>!main.includes(k)&&!legal.includes(k)&&
+   !(pendingInvestment(r)&&k==="首次出资日期")&&!(r.是否上市==="否"&&["上市板块","股票代码"].includes(k)));
   const amounts=f?["基金认缴规模","基金实缴规模","已投资金额"]:["拟投资金额","累计出资金额","投后估值"];
   const stats='<div class="rv-amounts">'+amounts.map(k=>'<div>'+k+'<b>'+num(r[k])+'</b></div>').join("")+(f?'<div>实缴进度<b>'+(Number(r.基金认缴规模)>0&&r.基金实缴规模!=null&&r.基金实缴规模!==""?num(100*r.基金实缴规模/r.基金认缴规模)+"%":"—")+'</b></div>':"")+'</div>';
   const overview=section(f?"基金概况":"项目信息",stats+grid(r,main),'<small>金额单位 · 万元</small>');
@@ -58,6 +82,7 @@ const recordView=(()=>{
   const activity=f?preview("投资人出资","投资人管理","认缴/实缴信息",["投资人名称","投资角色","认缴金额（万元）","实缴金额（万元）"])+preview("资金流水","运营管理","现金流",["发生时间","类型","发生金额（万元）","往来单位"]):preview("跟进记录","投后管理","项目跟进",["跟进日期","事项名称","跟进类型","记录人员"])+preview("经营数据","财务情况","财务情况",["报表期间","币种","本年累计营业收入","本年累计净利润"])+preview("重大风险","投后管理","重大风险事项",["发生日期","风险级别","风险内容","状态"]);
   const more=section("工商登记",grid(r,legal),btn("企业查询","companyInfo",rid,"link"))+section("更多档案字段",grid(r,extra),btn("变更记录","history","","link"),false);
   const quick=f?[["缴款通知","投资人管理"],["基金估值","运营管理"],["基金业绩","运营管理"],["基金分配","运营管理"],["定期报告","日常管理"]]:[["投后会议","投后管理"],["项目估值","权益管理"],["资金流水","权益管理"],["协议执行情况","投资协议"],["退出计划","投资退出"]];
+  if(pendingInvestment(r))quick.splice(1,2,["项目跟进","投后管理"],["财务情况","财务情况"]);
   const shortcuts=quick.map(([k,g])=>'<div>'+jump(k,g,k)+'<span>'+rows(r,k).length+' ›</span></div>').join("");
   const docs=rows(r,"文档资料"),log=rows(r,"变更记录").slice(0,5);
   const side='<div class="rv-side">'+section("相关业务",shortcuts)+section("文档资料 · "+docs.length,docs.slice(0,4).map(x=>'<p>'+show(first(x.文件名称,x.name))+'</p>').join("")||'<p>暂无归档文件</p>',jump("打开","文档资料","文档资料",f?"":projectDetailMode()))+section("最近变更",log.map(x=>'<p><b>'+show(x.操作)+'</b><br>'+show(x.填写人)+' · '+show(x.填写时间)+'</p>').join("")||'<p>暂无变更记录</p>',btn("更多","history","","link"))+'</div>';
@@ -87,5 +112,5 @@ const recordView=(()=>{
  document.addEventListener("change",e=>{
   if(["rv-year","rv-term"].includes(e.target.id))navigate("投后管理",$("#rv-year").value,"收集中心",$("#rv-term").value,detailMode);
  });
- return {header,overview,collection,defaults};
+ return {header,overview,collection,defaults,related};
 })();

@@ -6,7 +6,6 @@ const savedData=team?null:localStorage.getItem(storage);
 let db=team?structuredClone(team.data):savedData?JSON.parse(savedData):showingDemo?demoData.create():investor.example(),tabs=["首页"],opened=new Set(),page="首页",rid="",group="",sub="",query="",filter="",advanced=false,number=1,size=10,work="我的待办",post=false,formState=null;
 const day=()=>new Date().toLocaleDateString("sv-SE"),uid=()=>crypto.randomUUID(),btn=(text,a,v="",cls="")=>'<button type="button" class="'+cls+'" data-a="'+a+'" data-v="'+esc(v)+'">'+esc(text)+'</button>',title=t=>'<h2 class="sectionTitle">'+esc(t)+'</h2>',panel=(t,cls="")=>'<section class="panel '+cls+'">'+t+'</section>',fund=()=>["自管基金","参股基金"].includes(page),proj=()=>page==="直投项目管理",keyfield=()=>fund()?"基金名称":(fields[page]||"名称").split(" ")[0],record=()=>db[page]?.find(r=>r.id===rid),first=(...items)=>items.find(x=>x!==undefined&&x!==null&&x!=="")??"—";
 upgradeNotes(db);
-if(showingDemo&&!savedData)demoData.documents(db);
 async function persist(){if(team)return sharedSave("state",{data:structuredClone(db)});localStorage.setItem(storage,JSON.stringify(db))}
 function notice(t){$("#toast").textContent=t;clearTimeout(notice.timer);notice.timer=setTimeout(()=>$("#toast").textContent="",2200)}
 let detailMode="",projectView="阶段看板",fundView="卡片视图";
@@ -334,6 +333,7 @@ function pager(total){const pages=Math.max(1,Math.ceil(total/size));return '<div
 function card(r){
  const stages=fund()?fundStages:flowOrder(),status=fund()?r.基金状态:r.项目状态;
  const pairs=fund()?["基金管理人","基金经理","工商登记时间","基金类型","已投项目数","基金认缴规模","基金实缴规模","已投资金额"]:["管理平台","出资主体","项目经理","拟投资金额","首次出资日期","累计出资金额"];
+ if(pendingInvestment(r))pairs[4]="投资轮次";
  return '<section class="box"><span class="mini">'+esc((r.基金简称||r.企业简称||r.基金名称||r.项目名称||"项").slice(0,2))+'</span><div class="boxbody"><div class="bar">'+btn((fund()?first(r.基金名称,r.基金简称):first(r.项目名称,r.企业全称)),"detail",r.id,"name")+(typeof recordGrid!=="undefined"?recordGrid.action("预览","preview",r.id):"")+'<small>'+esc(fund()?"最新编辑："+first(r.录入时间,r.工商登记时间):status)+'</small></div>'+'<div class="facts">'+pairs.map(k=>'<div><small>'+k+(/金额|规模/.test(k)?"（万元）":"")+'</small><strong>'+esc(/金额|规模/.test(k)&&r[k]!==""&&r[k]!=null&&Number.isFinite(+r[k])?(+r[k]).toLocaleString("zh-CN",{maximumFractionDigits:4}):first(r[k]))+'</strong></div>').join("")+'</div>'+(fund()?investor.hierarchy(r):"")+(proj()?btn("投前管理","detail",r.id)+btn("投后管理","postdetail",r.id)+(r.项目状态==="已终止"?"":btn("终止","terminate",r.id)):"")+'<div class="steps">'+stages.map(s=>'<span class="'+(s===status?"active":"")+'">'+s+'</span>').join("")+'</div></div></section>';
 }
 function actions(r){
@@ -362,7 +362,8 @@ function detailPage(r){const tree=currentGroups();if(!Object.hasOwn(tree,group))
  cols.push(...formFields.map(f=>f.key));
  if(sub==="文档资料")return header+panel(documents(rows));
  number=Math.max(1,Math.min(number,Math.ceil(rows.length/size)));const start=(number-1)*size;
- return header+(proj()&&sub==="项目尽调"?diligenceDesk.screen(r):"")+(proj()&&sub==="项目决策"?diligenceDesk.summary(r)+committeeDesk.screen(r)+resolutionDesk.screen(r):"")+(proj()&&sub==="协议执行情况"?clauseDesk.screen(r)+resolutionDesk.screen(r,true):"")+(fund()&&sub==="基金分配"?payoutDesk.screen():"")+panel('<form class="queryline" id="noteQuery"><label>关键字<input name="q" value="'+esc(query)+'"></label><button>查询</button>'+btn("重置","reset")+'</form>'+'<div class="bar"><h3>'+esc(sub)+'</h3>'+btn(sub==="文档资料"?"上传文件":"新增","addNote","","primary")+'</div>'+table(["序号",...cols.map(k=>formFields.find(f=>f.key===k)?.label||k),"操作"],rows.slice(start,start+size).map((n,i)=>[String(start+i+1),...cols.map((k,i)=>i===0?btn(first(n[k]),"noteInfo",n.id,"link"):esc(first(n[k]))),sub==="文档资料"?btn("下载","download",n.id,"link"):sub==="重大风险事项"&&(n.任务编号||intakeCore.approvedRisk(n))?intakeDesk.riskAction(rid,n):((!n.receiptId&&!n.分配方案&&(!workflowSection()||!["审批中","审批通过"].includes(n.状态)))?btn("编辑","editNote",n.id,"link")+btn("删除","removeNote",n.id,"link"):"")+workflowAction(n)]))+pager(rows.length));
+ const context=!query&&!allNotes.length?recordView.related(r):"";
+ return header+(proj()&&sub==="项目尽调"?diligenceDesk.screen(r):"")+(proj()&&sub==="项目决策"?diligenceDesk.summary(r)+committeeDesk.screen(r)+resolutionDesk.screen(r):"")+(proj()&&sub==="协议执行情况"?clauseDesk.screen(r)+resolutionDesk.screen(r,true):"")+(fund()&&sub==="基金分配"?payoutDesk.screen():"")+panel('<form class="queryline" id="noteQuery"><label>关键字<input name="q" value="'+esc(query)+'"></label><button>查询</button>'+btn("重置","reset")+'</form>'+'<div class="bar"><h3>'+esc(sub)+'</h3>'+btn(sub==="文档资料"?"上传文件":"新增","addNote","","primary")+'</div>'+(context||table(["序号",...cols.map(k=>formFields.find(f=>f.key===k)?.label||k),"操作"],rows.slice(start,start+size).map((n,i)=>[String(start+i+1),...cols.map((k,i)=>i===0?btn(first(n[k]),"noteInfo",n.id,"link"):esc(first(n[k]))),sub==="文档资料"?btn("下载","download",n.id,"link"):sub==="重大风险事项"&&(n.任务编号||intakeCore.approvedRisk(n))?intakeDesk.riskAction(rid,n):((!n.receiptId&&!n.分配方案&&(!workflowSection()||!["审批中","审批通过"].includes(n.状态)))?btn("编辑","editNote",n.id,"link")+btn("删除","removeNote",n.id,"link"):"")+workflowAction(n)]))+pager(rows.length)));
 }
 function settings(){const cfg=page==="基础管理设置"?["不开启流程时默认提交状态","开启审批流程","支持历史数据导入","投后自动定期推送"]:["基金类型","投资流程环节","投资流程必要环节","投后管理功能","必要环节校验"];return (page==="业务流程设置"?approvalDesk.screen():customFields.screen())+panel(title(pageLabel(page))+(page==="业务流程设置"?"<p>以下保留历史配置说明，仅作记录。提交限制、必备材料和会签成员以上方审批路径为准。</p>":"")+'<form id="config">'+["自管基金","参股基金","直投项目"].map(n=>'<h3>'+n+'</h3><div class="fields">'+cfg.map(k=>input(n+" · "+k,db.settings[n+k],k.includes("状态")?["草稿","审批通过"]:page==="基础管理设置"?["是","否"]:null)).join("")+'</div><br>').join("")+'<button class="primary">保存配置</button></form>')}
 function externalPage(){const local={"报表配置":templateView,"支付现金流":paymentsView,"投资建议书":proposalView,"易投AI":investmentChat,"行业配置":industryConfig,"行业报告":industryReports,"智能问数":investmentChat,"合同校验":contractScreen,"文档识别":recognitionScreen};if(local[page])return local[page]();return panel(title(page)+'<div class="empty">'+(page==="支付现金流"?"原系统此入口返回“该页面无法访问”。":page==="报表配置"?"原系统的报表配置服务返回 502，当前尚未接入报表设计器。":"此功能使用独立服务，当前本地版尚未接入。")+'</div>'+btn("返回首页","nav","首页"))}
@@ -459,7 +460,7 @@ function exportRows(){const schema=reportSource[page]?ledgerColumns(ledgerSchema
 function fileStore(mode,job){
  if(team)return sharedFileStore(job);
  return new Promise((ok,no)=>{
-  const q=indexedDB.open(showingDemo?"yeda-showcase-files":"equity-reference-documents",1);
+  const q=indexedDB.open(showingDemo?demoData.files:"equity-reference-documents",1);
   q.onupgradeneeded=()=>q.result.createObjectStore("files");
   q.onerror=()=>no(q.error);
   q.onsuccess=()=>{
@@ -567,4 +568,5 @@ document.addEventListener("submit",async e=>{
 document.addEventListener("change",e=>{if(e.target.id==="size"){size=+e.target.value;number=1;render()}if(e.target.id==="jump"){number=Math.trunc(+e.target.value)||1;render()}});
 document.addEventListener("input",e=>{if(e.target.id==="folderSearch")for(const row of document.querySelectorAll(".docTree button"))row.hidden=!row.textContent.includes(e.target.value.trim())});
 document.addEventListener("change",e=>{if(e.target.id==="allDocs")for(const row of document.querySelectorAll("[data-doc]"))row.checked=e.target.checked;if(e.target.matches("[data-doc]"))$("#allDocs").checked=![...document.querySelectorAll("[data-doc]")].some(i=>!i.checked)});
+if(showingDemo&&!savedData)demoData.documents(db);
 window.addEventListener("hashchange",route);route();

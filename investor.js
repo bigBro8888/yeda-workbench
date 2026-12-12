@@ -327,13 +327,14 @@ const investor=(()=>{
   if(page==="下级基金"){
    const up=funds(d).filter(f=>current(d,f,child).some(n=>resolve(d,child,n)===root));
    return header+panel(heading("上级基金")+(up.map(f=>link(f)).join(" / ")||"该基金处于当前投资结构的顶层。"))+
-    panel(heading("各层基金明细")+table(["层级","上级基金","下级基金","基金实缴","我方实缴","本层比例","依据","操作"],children.map(x=>[x.depth,link(x.r),x.t?link(x.t,x.t.基金名称):esc(x.n.基金名称),fmt(x.n[base]),fmt(x.n[paid]),pct(x.part),esc(x.warning||(!x.t||x.part===null?"待核对":x.basis)),sample?"演示":(x.t?go("下钻","下级基金",x.t.id):"")+source(x.r,child,"明细")]))+check);
+    panel(children.length?heading("各层基金明细")+table(["层级","上级基金","下级基金","基金实缴","我方实缴","本层比例","依据","操作"],children.map(x=>[x.depth,link(x.r),x.t?link(x.t,x.t.基金名称):esc(x.n.基金名称),fmt(x.n[base]),fmt(x.n[paid]),pct(x.part),esc(x.warning||(!x.t||x.part===null?"待核对":x.basis)),sample?"演示":(x.t?go("下钻","下级基金",x.t.id):"")+source(x.r,child,"明细")]))+check:
+     heading("本层直投项目")+ '<p class="muted">本基金未登记下级基金，以下为本层直接持有的企业。</p>'+summary+detail+check);
   }
   if(page==="数据穿透"){
-   const clues=d[project].filter(p=>p.出资主体&&[root.基金名称,root.基金简称].includes(p.出资主体)&&!projects.includes(p));
+   const clues=d[project].filter(p=>p.出资主体&&[root.基金名称,root.基金简称].includes(p.出资主体)&&!projects.includes(p)&&!entries(d,root,holding).some(e=>resolve(d,holding,e)===p));
    const actions=sample?'<strong>独立演示数据</strong>':archiveLink+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample");
    const context='<div class="lens-links"><div class="pills">'+relatedPages+riskLink+'</div><div class="cy-actions">'+actions+'</div></div>';
-   return top+panel(context+fundLens.view(d,root,sample,false,fundLens.modes.includes(group)?group:"投资路径",cut,detailMode==="world",detailMode))+panel(heading((cut?cut+" · ":"")+"底层企业汇总")+summary+explanation)+panel(heading("逐层计算明细")+detail)+(!cut&&clues.length?panel(heading("出资主体同名线索")+'<p>未登记为已投项目，不计入穿透。</p>'+clues.map(p=>link(p)).join(" / ")):"");
+   return top+panel(context+fundLens.view(d,root,sample,false,fundLens.modes.includes(group)?group:"投资路径",cut,detailMode==="world",detailMode))+panel(heading((cut?cut+" · ":"")+"底层企业汇总")+summary+explanation)+panel(heading("逐层计算明细")+detail)+(!cut&&clues.length?panel(heading("出资主体同名线索")+'<p>以下项目仅匹配出资主体名称，未计入当前持仓。</p>'+table(["项目","当前阶段","拟投资金额（万元）"],clues.map(p=>[link(p),esc(first(p.项目状态)),fmt(p.拟投资金额)]))):"");
   }
   const type=opts.includes(group)?group:opts[3];
   const ordered=[opts[3],...opts.slice(0,3),...opts.slice(4)];

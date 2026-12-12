@@ -14,6 +14,19 @@ const fundLens=(()=>{
  }
  function reverse(d,p){
   const result=investor.groupTrace(d),c=result.companies.find(x=>investor.entityKey(x.p)===investor.entityKey(p));
+  if(!c&&p.项目状态==="全部退出"){
+   const last=[...d.自管基金,...d.参股基金].flatMap(f=>d.notes[f.id]?.已投项目信息||[])
+    .filter(x=>x.关联档案===p.id&&validDate(x.失效日期)).map(x=>x.失效日期).sort().at(-1);
+   if(last){
+    const asOf=new Date(Date.parse(last)-86400000).toISOString().slice(0,10);
+    const past=investor.groupTrace(d,asOf),holder=past.companies.find(x=>investor.entityKey(x.p)===investor.entityKey(p));
+    if(holder)return '<p>项目已全部退出。下表为 '+asOf+' 的历史持有路径，已从当前持仓中扣除。</p>'+breakdown(holder,false)+warnings(past.issues);
+   }
+  }
+  if(!c&&pendingInvestment(p)){
+   return '<p class="fl-note">项目处于'+esc(p.项目状态)+'阶段，尚未出资，未计入集团持仓。</p>'+
+    table(["拟出资主体","拟投资项目","投资轮次","拟投金额（万元）"],[[esc(p.出资主体),esc(p.企业简称||p.企业全称),esc(p.投资轮次),fmt(+p.拟投资金额)]]);
+  }
   const own=investor.ownTrace(d),stake=own.companies.find(x=>investor.entityKey(x.p)===investor.entityKey(p));
   const extra=stake?'<details class="fl-group"><summary>集团自有权益 '+pct(stake.total)+' · 归属成本 '+fmt(stake.exposure)+' 万元 · '+stake.paths.length+' 条路径</summary><p>仅含已登记的集团直接出资，按主体与基金比例逐层折算。</p>'+breakdown(stake,false)+warnings(own.issues)+'</details>':"";
   return extra+(c?'<p>管理组合 · 经 '+new Set(c.paths.map(x=>x.chain[0])).size+' 支顶层自管基金、'+c.paths.length+' 条路径持有 · 穿透成本 '+fmt(c.exposure)+' 万元 · 权益 '+pct(c.total)+'</p>'+breakdown(c,false):'<p>未找到从顶层自管基金出发的有效持有路径。</p>')+warnings(result.issues);
@@ -324,7 +337,15 @@ const fundLens=(()=>{
  }
  function childReports(d,root,rows,jump,cut,selected=""){
   const {periods,period,prev,list,booked,metrics}=childData(d,rows,cut,selected),asOf=cut||day();
-  if(!list.length)return '<p class="fl-note">该持仓范围没有已关联的下级基金。</p>';
+  if(!list.length){
+   const direct=rows.filter(x=>x.depth===1&&x.k==="已投项目信息"&&x.t&&!x.warning);
+   if(!direct.length)return '<p class="fl-note">该持仓范围没有已关联的下级基金。</p>';
+   return '<p class="fl-note">本层仅有直投持仓，无下级基金报送任务。以下为直投企业截至基准日的财报登记情况。</p>'+
+    table(["直投项目","最近报告期","填报日期","填报人"],direct.map(x=>{
+     const report=(d.notes[x.t.id]?.财务情况||[]).filter(n=>n.填写时间&&n.填写时间<=asOf).sort((a,b)=>b.填写时间.localeCompare(a.填写时间))[0];
+     return [jump(x.t),esc(report?.报表期间||"待收集"),esc(report?.填写时间||"—"),esc(report?.填写人||"—")];
+    }));
+  }
   const cells=list.map(({fund,paths,current,previous})=>{
    const {t,entry,status}=current||{},nav=entry?+entry[metrics[0]]:null;
    const change=entry&&previous?nav-Number(previous[metrics[0]]):null;
@@ -361,7 +382,7 @@ const fundLens=(()=>{
    body=panorama(d,root,rows,jump,cut,sample);
   }else if(mode===modes[1]){
    body=table(["企业","行业","地区","路径","穿透权益","穿透成本（万元）"],companies.map(c=>[jump(c.p),esc(c.p.清科行业||c.p.所属行业||"—"),esc(c.p.运营主体所在地||c.p.被投企业注册地||"—"),c.paths.length,(c.paths.some(r=>r.approx)?"估算 ":"")+pct(c.total),fmt(c.exposure)]));
-  }else if(mode==="多路持有")body=multi.map(paths).join("")||'<p class="fl-note">未发现同一企业经多条路径持有。</p>';
+  }else if(mode==="多路持有")body=multi.length?multi.map(paths).join(""):'<p class="fl-note">本期各企业均通过单一路径持有，以下为逐家核对结果。</p>'+companies.map(paths).join("");
   else{
    const data=groups(companies,mode),max=Math.max(1,...data.map(g=>g.value||0));
    body=data.map(g=>'<details class="fl-group"><summary>'+esc(g.key)+' · '+g.list.length+' 家 <b>'+fmt(g.value)+' 万元</b><i style="width:'+100*(g.value||0)/max+'%"></i></summary>'+g.list.map(paths).join("")+'</details>').join("");
@@ -379,15 +400,15 @@ const fundLens=(()=>{
    if(el===date)from.value="";
    else return notice("对比起点须早于基准日");
   }
+  const last=typeof showingDemo!=="undefined"&&showingDemo&&!sample&&periodMode(mode)&&!from?demoData.comparisonDate:"";
   if(page==="数据穿透"){
    const selected=mode==="当前"?box.querySelector('[aria-pressed="true"]').dataset.lens:mode;
-    const last=typeof showingDemo!=="undefined"&&showingDemo&&!sample&&periodMode(mode)&&!from?demoData.comparisonDate:"";
    const target=mode==="当前"?"":date.value||last;
    if(target!==sub||selected!==group||mode==="当前"||periodMode(mode)||selectedPeriod!==""){
     navigate(page,rid,selected,target,world?"world":periodMode(mode)?from?.value||"":selectedPeriod);return;
    }
   }
-  box.outerHTML=view(d,root,sample,box.dataset.small==="1",mode==="当前"?box.querySelector('[aria-pressed="true"]').dataset.lens:mode,mode==="当前"?"":date.value,world,periodMode(mode)?from?.value:selectedPeriod);
+  box.outerHTML=view(d,root,sample,box.dataset.small==="1",mode==="当前"?box.querySelector('[aria-pressed="true"]').dataset.lens:mode,mode==="当前"?"":date.value||last,world,periodMode(mode)?from?.value:selectedPeriod);
   if(mode==="投资地图"||mode==="当前")portfolioMap.paint();
  }
  document.addEventListener("click",e=>{const scale=e.target.closest(".fl [data-map-scale]");if(scale)return update(scale,"投资地图",scale.dataset.mapScale==="world");const el=e.target.closest(".fl [data-lens]");if(el)update(el,el.dataset.lens)});

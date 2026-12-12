@@ -14,7 +14,10 @@ const reportLibrary=(()=>{
   const {prev,list,booked,metrics}=fundLens.childData(d,rows,"",quarter,true);
   const title=h("子基金季度报送");
   const overlap=fundLens.overlapView(d,root,quarter);
-  if(!list.length)return title+p("当前持仓没有可识别的下级基金。")+overlap;
+  if(!list.length){
+   const direct=rows.filter(x=>x.depth===1&&x.k==="已投项目信息"&&x.t&&!x.warning);
+   return title+p(direct.length?"本基金直接持有 "+direct.length+" 个项目，当前持仓没有可识别的下级基金。本期按直投项目核对持仓。":"当前持仓没有可识别的下级基金。")+overlap;
+  }
   let comparable=0,down=0;
   const data=list.map(({fund,paths,current,previous})=>{
    const entry=current?.entry,nav=number(entry?.[metrics[0]]),prior=number(previous?.[metrics[0]]);
@@ -99,7 +102,8 @@ const reportLibrary=(()=>{
    const last=now.getFullYear()*4+Math.floor(now.getMonth()/3)-1;
    select=selector(Array.from({length:12},(_,j)=>intakeCore.quarterCode(last-j)),qlabel);
    period="持仓截至 "+day()+" · 子基金报送 "+qlabel;
-   body=h("持有概览")+info()+attribution()+reportCharts.bars("分层投资成本",["直接投资","通过下级基金投资"],[true,false].map(direct=>exposure.length?sum(exposure.flatMap(c=>c.paths).filter(x=>(x.depth===1)===direct),"exposure"):null),"万元")+h("逐层穿透底稿")+table(["投资路径","本层比例","累计权益","折算成本","依据"],rows.map(r=>[esc(r.names.join(" → ")),pct(r.part),pct(r.total),fmt(r.exposure),esc(r.warning||(r.approx?"实缴估算":r.basis))]))+h("多路持有核对")+table(["企业","路径","合计权益","成本"],companies.filter(c=>c.paths.length>1).map(c=>[esc(name(c.p)),c.paths.length,pct(c.total),fmt(c.exposure)]));
+   const multi=companies.filter(c=>c.paths.length>1);
+   body=h("持有概览")+info()+attribution()+reportCharts.bars("分层投资成本",["直接投资","通过下级基金投资"],[true,false].map(direct=>exposure.length?sum(exposure.flatMap(c=>c.paths).filter(x=>(x.depth===1)===direct),"exposure"):null),"万元")+h("逐层穿透底稿")+table(["投资路径","本层比例","累计权益","折算成本","依据"],rows.map(r=>[esc(r.names.join(" → ")),pct(r.part),pct(r.total),fmt(r.exposure),esc(r.warning||(r.approx?"实缴估算":r.basis))]))+h("多路持有核对")+(multi.length||!companies.length?"":p("经核对，"+companies.length+" 家企业均为单一路径持有，未发现重复持有。"))+table(["企业","路径","合计权益","成本"],(multi.length?multi:companies).map(c=>[esc(name(c.p)),c.paths.length,pct(c.total),fmt(c.exposure)]));
   }else if(i===1){
    body=h("组合集中度")+info()+concentration()+table(["企业","持有路径","穿透成本","占已知成本比重"],[...companies].sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).map(c=>[esc(name(c.p)),c.paths.length,fmt(c.exposure),pct(c.exposure!=null&&cost?c.exposure/cost:null)]))+breakdown("产业分布")+breakdown("区域分布");
   }else if(i===2||i===3){
@@ -141,7 +145,10 @@ const reportLibrary=(()=>{
    const tasks=(d.settings.intake||[]).filter(t=>!["已取消","已完成"].includes(t.status)&&(t.target===root.id||rows.some(x=>x.t?.id===t.target)))
     .sort((a,b)=>Number(!!late(b))-Number(!!late(a))||String(a.due||"—").localeCompare(String(b.due||"—")));
    const overdue=tasks.filter(late).length;
+   const focusPositions=[...exposure].sort((a,b)=>b.exposure-a.exposure).slice(0,5);
    body=h("基金运营摘要")+performance()+info()+concentration()+
+    (focusPositions.length?table(["主要持仓企业","行业","穿透成本（万元）","占已知成本比重"],
+     focusPositions.map(c=>[esc(name(c.p)),esc(c.p.清科行业||"—"),fmt(c.exposure),pct(cost?c.exposure/cost:null)])):"")+
     h("未关闭风险")+callout("关联项目尚有 "+risks.length+" 项风险未关闭。"+focus)+
     (risks.length?table(["企业","风险等级","风险内容","处置状态"],risks.map(({r,x})=>[esc(name(r)),esc(x.风险级别),esc(x.风险内容),esc(intakeCore.riskState(x))])):"")+
     h("待跟进事项")+callout("截至 "+today+"，尚有 "+tasks.length+" 项报送任务待跟进，其中 "+overdue+" 项已逾期。")+

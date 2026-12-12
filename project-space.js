@@ -29,13 +29,13 @@ const projectSpace=(()=>{
   for(const m of s.committees||[])if(m.project===id)add("投委会",m.created,m.subject,m.author,m.status,"会议日期 "+m.date,"ic-view",m.id);
   for(const j of d.notes.daily||[])if(j.objectId===id&&(!j.module||j.module===kind))add("审批",j.date,j.name,j.person,j.stage,j.sub,"job",j.id);
   for(const [key,list] of Object.entries(notes)){
-   if(!Array.isArray(list))continue;
+   if(!Array.isArray(list)||key==="台账补录")continue;
    const g=Object.keys(projectPostGroups).find(k=>projectPostGroups[k].includes(key));
    const stage=(s.customStages?.[kind]||[]).find(t=>t.name===key);
    const mode=g||stage?.phase==="在管投后"?"post":"pre";
    const cat=({文档资料:"文件",投后会议:"会议",公司三会:"会议",项目跟进:"跟进",重大风险事项:"风险",财务情况:"财务",变更记录:"变更"})[key]||"业务";
    for(const n of list){
-    const date=n.会议时间||n.跟进日期||n.发生日期||n.上传时间||n.填写时间||n.创建日期||n.发生时间||n.估值基准日||n.上传日期;
+    const date=n.会议时间||n.跟进日期||n.发生日期||n.上传时间||n.填写时间||n.创建日期||n.发生时间||n.估值基准日||n.上传日期||n.融资时间||n.费用发生时间||n.时间;
     const name=n.事项名称||n.会议名称||n.风险内容||n.文件名称||n.操作||n.报表期间||n.合同名称||n.项目名称||key;
     const meta=[key,n.会议结果||n.跟进类型||n.风险级别||n.类别||n.备注].filter(Boolean).join(" · ");
     const dest=g||stage||stages.includes(key)?JSON.stringify([kind,id,g||"投资流程",key,mode]):"";

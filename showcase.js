@@ -1,16 +1,22 @@
 "use strict";
 // An independent, editable browser data set. Never patch an existing archive or a team session.
 const demoData=(()=>{
- const base="yeda.equity.reference.1", param=team?null:new URLSearchParams(location.search).get("demo");
- const enabled=!team&&(param==="1"||param!=="0"&&localStorage.getItem(base)===null);
- const storage=enabled?"yeda.showcase.v1":base;
- const storageKey=key=>enabled?"showcase."+key:key;
+ // A shared URL must open the same portfolio for new and returning visitors.
+ // Keep both user-owned archives and changes to the earlier demo separately accessible.
+ const previous="yeda.showcase.v1",current="yeda.showcase.v2";
+ const requested=team?null:new URLSearchParams(location.search).get("demo");
+ const hasPrevious=!team&&localStorage.getItem(previous)!==null;
+ const mode=requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
+ const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
+ const storage=legacy?previous:current;
+ const storageKey=key=>enabled?(legacy?"showcase.":"showcase.v2.")+key:key;
+ const files=legacy?"yeda-showcase-files":"yeda-showcase-v2-files";
  const people=["林知远","沈清和","周予安","陈思齐","许明川","陆晨"];
  const funds=[
   ["启明先进制造一期",50000,40000,"投资期"],["海川科创基金",30000,24000,"投资期"],
   ["新源成长基金",20000,14000,"投资期"],["广泽产业一期",25000,20000,"退出期"],
   ["嘉禾创新基金",15000,12000,"延长期"],["星海创业基金",10000,7000,"投资期"],
-  ["临湾数字产业基金",12000,9000,"投资期"],["远岚低碳基金",10000,8000,"退出期"],["砺芯装备基金",18000,12000,"延长期"]
+  ["临湾数字产业基金",12000,9000,"投资期"],["远岚低碳基金",10000,8000,"退出期"],["新源成长基金联合",18000,12000,"延长期"]
  ];
  // Index in the fund array, stage index and cost (CNY 10,000). All entities are fictional.
  const deals=[
@@ -74,7 +80,7 @@ const demoData=(()=>{
  }
  const shift=(date,k)=>new Date(Date.parse(date)+86400000*k).toISOString().slice(0,10);
  function financial(i,q){
-  const year=q.slice(0,4),term="一二三四"[q[5]-1]+"季度",t=periods.indexOf(q);
+  const year=q.slice(0,4),term="一二三四"[q[5]-1]+"季度",t=(+year-2024)*4+Number(q[5])-4;
   const revenue=y=>Math.round((3400+i*418)*q[5]*(1+(y-2024)*(.06+(i%4)*.035))*(i===0&&y===2026?.77:1));
   const sales=revenue(+year),assets=21500+i*1030+t*540,debt=Math.round(assets*(.31+i%5*.041)),gross=Math.round(sales*(.26+i%6*.018)),profit=Math.round(sales*(.072+i%5*.013)),jobs=112+i*21+t*7;
   return {报表类型:"季度报表",年度:year,期间:term,报表期间:year+"年 "+term,填写时间:shift(end(q),14),币种:"人民币",总资产:assets,货币资金:Math.round(assets*.17),总负债:debt,流动资产:round(assets*.52),所有者权益:assets-debt,流动负债:round(debt*.63),资产负债率:round(debt/assets*100),流动比率:round(assets*.52/(debt*.63)),
@@ -82,15 +88,18 @@ const demoData=(()=>{
  }
 
  function projects(d,fs){
-  const pending=new Set([10,11,13,16]);
+  // Keep a pending collection queue, with a filed Q3 statement in every portfolio.
+  const pending=new Set([7,15,6,16]);
   d.直投项目管理=deals.map(([name,industry,business,city,x,y,owner,stage,cost],i)=>{
    const managerName=i===0?"演示用户":manager(i),closed=stage===7,paid=stage>=5?cost:0;
    const r={id:"P"+i,企业简称:name,企业全称:name+"有限公司",项目名称:name+"股权投资项目",统一社会信用代码:"DEMOYEDA"+String(i+1).padStart(10,"0"),企业类型:"有限责任公司",被投企业注册地:"境内",投资类型:"股权类",注册状态:"已注册",注册资本:cost*2,实缴资本:cost*1.8,登记机关:city+"市市场监督管理局",法定代表人或执行事务合伙人:manager(i+3),成立日期:"201"+(4+i%6)+"-04-20",清科行业:industry,七大行业:industry,主营业务:business,经营范围:business+"的研发、生产与销售",运营主体所在地:city,经度:x,纬度:y,注册地址:address(city,i),项目经理:managerName,是否属于国企:"否",是否上市:[7,13].includes(i)?"是":"否",上市进展:"持续跟踪",企业简介:city+"本地企业，专注于"+business+"。",企业标签:industry,所属板块:industry,储备类型:"保持跟踪★★",项目来源:["产业园推荐","机构推荐","自主拓展"][i%3],项目特色:"具备"+business+"自主研发能力",最新业绩:"已取得批量订单",融资需求:"拟融资 "+cost+" 万元",落地需求及进展:"生产基地已完成选址",初步判断:"关注订单交付和现金回收",
     管理平台:"产业投资平台",出资主体:fs[owner].基金简称,项目状态:projectStages[stage],拟投资金额:cost,累计出资金额:paid,初始投资金额:paid,投资方式:"股权投资",投资轮次:["A 轮","B 轮","C 轮"][i%3],首次出资日期:paid?"2024-06-18":"",投前估值:cost*9,投后估值:cost*10,初始持股比例:10,是否已入库:"是",录入人:managerName,录入时间:"2024-02-16"};
    const n=d.notes[r.id]={};governance(r,n,i);
-   n.财务情况=periods.filter(q=>q!=="2026Q3"||!pending.has(i)).flatMap(q=>{
+   const earlier=["2023Q4","2024Q1","2024Q2","2024Q3"];
+   n.财务情况=[...earlier,...periods].filter(q=>q!=="2026Q3"||!pending.has(i)).flatMap(q=>{
     const row={id:idFor(r,"财务",q),填写人:managerName,...financial(i,q)};
-    return q.endsWith("4")?[row,{...row,id:row.id+"A",报表类型:"年度报表",期间:"全年",报表期间:row.年度+"年 全年",填写时间:shift(end(q),73)}]:[row];
+    if(!q.endsWith("4"))return [row];
+    return [row,{...row,id:row.id+"A",报表类型:"年度报表",期间:"全年",报表期间:row.年度+"年 全年",填写时间:shift(end(q),73)}];
    }).reverse();
    n.项目跟进=[0,1,2].map(j=>({...Object.fromEntries(fields.项目跟进管理.split(" ").map(k=>[k,r[k]])),id:idFor(r,"跟进",j),projectId:r.id,事项名称:tasks[(i+j)%5],跟进类型:["走访","视频会议","线上沟通"][j],所在地:city,投资进展:r.项目状态,下步计划:tasks[(i+j+1)%5],存在问题:"关注本期回款节奏",项目组:industry+"组",记录人员:managerName,跟进日期:["2026-11-24","2026-09-28","2026-07-02"][j],数据来源:paid?"投后":"投前"}));
    n.重大风险事项=[{id:idFor(r,"风险",1),风险级别:["中","低","高","中","低"][i%5],风险类型:["回款风险","经营风险","成本风险","市场风险","信用风险"][i%5],风险内容:riskText[i%5],发生日期:"2026-09-"+(10+i),创建日期:"2026-09-"+(10+i),创建人:managerName,状态:"审批通过"}];
@@ -129,7 +138,7 @@ const demoData=(()=>{
  }
  function holdings(d,fs){
   // Ownership edges also drive LP commitments, look-through reports and portfolio risk.
-  for(const [a,b,share] of [[0,1,25],[0,2,20],[0,3,20],[6,8,25],[1,6,20],[2,5,20],[3,4,20],[3,7,25]]){
+  for(const [a,b,share] of [[0,1,25],[0,2,20],[0,3,20],[8,6,25],[1,8,20],[2,5,20],[3,4,20],[3,7,25]]){
    const r=fs[a],c=fs[b],n=d.notes[r.id],paid=c.基金实缴规模,sub=c.基金认缴规模,cost=paid*share/100;
    n.已投子基金信息.push({id:idFor(r,"子基金",b),关联档案:c.id,基金名称:c.基金名称,生效日期:"2024-05-15",状态:c.基金状态,"权益比例（%）":share,"基金认缴规模（万元）":sub,"基金实缴规模（万元）":paid,"我方认缴规模（万元）":sub*share/100,"我方实缴规模（万元）":cost,"其他方认缴金额（万元）":sub*(100-share)/100,"其他方实缴金额（万元）":paid-cost,"剩余额度（万元）":sub-paid,"我方待实缴金额（万元）":(sub-paid)*share/100});
    r.已投资金额+=cost;
@@ -219,12 +228,33 @@ const demoData=(()=>{
   for(const [i,r] of d.直投项目管理.entries()){
    const n=d.notes[r.id],id=r.id;
    cfg.collaboration.push({id:"msg-"+i,kind:"直投项目管理",target:id,date:"2026-11-30",author:r.项目经理,actor:r.项目经理,text:tasks[i%5]+"，请整理本季度变化。",assignee:i===0?actor:r.项目经理,due:"2026-12-22",replies:[]});
-   if([0,2,3,4].includes(i)){
-    committee.apply(d,{action:"ddCreate",project:id,tasks:[{area:committee.areas[0],title:"核查前五大客户合同及回款凭证",due:"2026-12-18",owner:actor}]},user,"2026-11-20","dd-"+i);
-    committee.apply(d,{action:"convene",project:id,subject:r.企业简称+"投资方案审议",memo:"结合订单交付与经营现金流，分阶段核实付款条件。",place:"第一会议室",date:"2026-12-02",members:[actor],threshold:1,values:[86,88,90,81,82],disposition:"未决事项须在出资前复核。",conditions:[{kind:"投后承诺",title:"补充核心客户回款跟踪表",owner:actor,due:"2026-12-28"}]},user,"2026-11-23","ic-"+i);
-    if(i!==3)committee.apply(d,{action:"vote",id:"ic-"+i,choice:"同意",comment:"按会议约定执行跟踪安排。"},user,"2026-12-02","vote-"+i);
+   const stage=projectStages.indexOf(r.项目状态),early=stage<3,closed=stage===7;
+   const dd="dd-"+i,ic="ic-"+i;
+   const check=(action,values,date,key)=>committee.apply(d,{action,...values},user,date,key);
+   check("ddCreate",{project:id,tasks:[
+    {area:committee.areas[0],title:"核查"+r.主营业务+"订单与主要客户合同",due:"2026-12-18",owner:actor},
+    {area:committee.areas[1],title:"核对收入确认与回款凭证",due:"2026-12-22",owner:actor}
+   ]},"2026-11-20",dd);
+   for(const j of [0,1]){
+    if(j===1&&early)continue;
+    const task=dd+"-"+j;
+    check("ddSubmit",{id:task,level:j===1&&i%3===0?"需关注":"未见异常",finding:j?"收入与开票记录相符，建议持续跟踪回款账期。":"已核对主要客户合同、交货清单及验收单。",basis:r.企业简称+(j?"财务报表与银行收款清单":"销售合同及客户访谈记录")},"2026-11-21",task+"-submit");
+    if(j===0||stage>=4)check("ddApprove",{id:task,comment:"已核对抽样凭证，纳入后续跟踪清单。"},"2026-11-22",task+"-review");
    }
-   if(r.累计出资金额)clauseBook.apply(d,{action:"clCreate",project:id,kind:"信息披露",contract:n.协议签订[0].id,title:"提交年度预算与产销计划",lead:20,owner:actor,due:"2026-12-31"},user,"2026-11-20","cl-"+i);
+   // Screening and post-investment reviews do not amount to investment approval.
+   const subject=early||stage===3?"前期调研安排":closed?"退出复盘":stage>=5?"经营跟踪方案":"投资方案";
+   check("convene",{project:id,subject:r.企业简称+subject+"审议",memo:"结合"+r.主营业务+"的订单交付、经营现金流和客户集中度核定跟进安排。",place:"第一会议室",date:"2026-12-02",members:[actor],threshold:1,values:[86-i%7,88,90-i%9,81+i%4,82],disposition:"未决事项须在出资前复核。",conditions:[{kind:"其他事项",title:early||stage===3?"完成主要客户访谈纪要":closed?"归档回款凭证及退出总结":"补充核心客户回款跟踪表",owner:actor,due:"2026-12-28"}]},"2026-11-23",ic);
+   check("vote",{id:ic,choice:"同意",comment:"按会议约定执行跟踪安排。"},"2026-12-02","vote-"+i);
+   if(closed||stage===3||i%3===1){
+    const key={id:ic,condition:ic+"-0"},submission=ic+"-report";
+    check("resSubmit",{...key,comment:"已完成核对，材料已整理入册。",basis:r.企业简称+subject+"工作底稿"},"2026-12-04",submission);
+    if(closed||stage===3)check("resAccept",{...key,submission,comment:"已核对工作底稿，验收通过。"},"2026-12-05",ic+"-review");
+   }
+   if(stage===3)check("convene",{project:id,subject:r.企业简称+"投资方案审议",memo:"按阶段评估产能、订单及现金回收情况。",place:"第二会议室",date:"2026-12-10",members:[actor],threshold:1,values:[80,84,89,91,83],disposition:"交割前由财务负责人完成回款凭证复核。",conditions:[{kind:"投后承诺",title:"按季度跟踪客户验收",owner:actor,due:"2027-03-31"}]},"2026-12-08",ic+"-proposal");
+   if(stage>=4)clauseBook.apply(d,{action:"clCreate",project:id,kind:"信息披露",contract:n.协议签订[0].id,title:"提交年度预算与产销计划",lead:20,owner:actor,due:"2026-12-31"},user,"2026-11-20","cl-"+i);
+  }
+  for(const [i,f] of [...d.自管基金,...d.参股基金].entries()){
+   cfg.collaboration.push({id:"fund-msg-"+i,kind:i<d.自管基金.length?"自管基金":"参股基金",target:f.id,date:"2026-11-24",author:f.基金经理,actor:f.基金经理,text:f.基金简称+"三季度资金及估值底稿已汇总，请核对出资和分配明细。",assignee:f.基金经理,due:"2026-12-25",replies:[{id:"reply-"+i,author:"财务负责人",text:"实缴明细已与银行流水核对，分配金额见本期台账。",date:"2026-11-26"}]});
   }
   for(const [i,f] of d.自管基金.entries()){
    const lp=d.notes[f.id]["认缴/实缴信息"][1],id="signed-"+i;
@@ -243,7 +273,8 @@ const demoData=(()=>{
    }
   }
   const status=["整改中","已完成","待审核","已退回","待填报","已取消","待填报"];
-  for(const [i,k] of [0,5,10,11,13,8,16].entries()){
+  for(const [i,k] of [0,5,7,15,6,8,16].entries()){
+   if(i===4)continue; // Created by the quarterly schedule below.
    const r=d.直投项目管理[k],n=d.notes[r.id],id="task-"+k;
    const raw=financial(k,"2026Q3"),values=Object.fromEntries(intakeCore.fields("企业").filter(k=>raw[k]!=null).map(k=>[k,String(raw[k])]));
    const t={id,target:r.id,kind:"企业",name:r.企业全称,manager:r.项目经理,period:"2026Q3",due:i===6?"2026-12-19":"2026-10-30",status:status[i],history:[{date:"2026-10-01",actor,label:"创建任务"}]};
@@ -261,6 +292,11 @@ const demoData=(()=>{
    if(i!==2&&i!==4&&i!==6)t.history.push({date:"2026-10-14",actor,label:t.status});
    cfg.intake.push(t);
   }
+  intakeCore.apply(d,{action:"cycleCreate",name:"在管企业经营数据采集",first:"2026Q3",last:"2027Q3",days:30,lead:7,repeat:7,targets:["P6","P0","P5"],owner:actor},user,"2026-10-01","demo-schedule");
+  for(const t of cfg.intake.filter(x=>x.status==="已退回"||x.schedule)){
+   intakeCore.apply(d,{action:"remind",id:t.id},user,"2026-11-27","reminder-"+t.id);
+  }
+  intakeCore.apply(d,{action:"cycleTick"},user,"2026-12-04","tick-q3");
   for(const r of [...d.自管基金.slice(1),...d.参股基金]){
    const n=d.notes[r.id];
    for(const period of ["2026Q2","2026Q3"]){
@@ -301,7 +337,9 @@ const demoData=(()=>{
    const r=d.直投项目管理[i],code="DEMO"+i,change=300000,held=700000;
    const price=round(d.notes[r.id].项目估值[0]["未退出部分公允价值（万元）"]*10000/held),value=round(price*held/1e8);
    const raw={企业名称:r.企业全称,股票名称:r.企业简称,股票代码:code,当前股价:price,上市日期:"2025-08-21",投资主体:r.出资主体,"出资成本（元）":r.初始投资金额*10000,出资时间:r.首次出资日期,上市方式:"首发上市",上市板块:"主板",解禁日期:"2026-08-21","总股本（股）":10833333,"我司对投资主体实缴占比（%）":20,持仓股数:held,我司持有上市公司市值:round(value*.2),"我司对上市公司股比（%）":1.29,管理平台:r.管理平台,企业运营地:r.运营主体所在地,数据维护人:r.项目经理,最后更新时间:"2026-09-30",对口部门:"投资管理部","出资金额（元）":r.初始投资金额*10000,"我司对投资主体持股占比（%）":20,归属于我司的成本:r.初始投资金额*2000,"股价（原币）":price,汇率:1,"持股比例（%）":6.46,数据说明:"模拟行情"};
-   d.股票列表.push({id:"stock-"+i,...raw});
+   const proceeds=total(d.notes[r.id].项目回收款,"金额(万元)")*10000;
+   const gain=round(price*held+proceeds-raw["出资成本（元）"]);
+   d.股票列表.push({id:"stock-"+i,...raw,"分红收益（元/人民币）":0,"减持回收金额（亿元/人民币）":proceeds/1e8,"累计盈亏（亿元/人民币）":gain/1e8,"盈亏比例（%）":round(gain/raw["出资成本（元）"]*100)});
    d.股票变动.push({id:"change-"+i,...raw,基金名称:r.出资主体,直接持股主体:r.出资主体,发生日期:"2026-09-10",原币收支金额:r.初始投资金额*4600,"回收金额（元/人民币）":r.初始投资金额*4600,"变化前直接持股主体持有股数（股）":held+change,"变化前占比（%）":9.23,"直接持股主体股数变化量（股）":-change,"变化后直接持股主体持有股数（股）":held,"变化后占比（%）":6.46,截止日期:"2026-09-30",操作人:r.项目经理,操作日期:"2026-09-10",操作类型:"减持",交易方式:"协议转让",原币币种:"人民币"});
    for(const copy of [r,d.企业库[i],d.资源池[i]])Object.assign(copy,{股票代码:code,上市板块:raw.上市板块,上市进展:"已上市"});
   }
@@ -322,7 +360,7 @@ const demoData=(()=>{
   d.notes={daily:[]};d.settings={receipts:[],collaboration:[],policyClaims:[],policyResults:[],intake:[],industryMonitor:{code:"C34",name:"通用设备制造业",keywords:"装备,制造,精密",limit:10}};
   fs.forEach((r,i)=>{
    const [name,size,paid,status]=funds[i];
-   Object.assign(r,{基金简称:name,基金名称:name+"投资合伙企业（有限合伙）",基金类型:[0,1,2,3,6].includes(i)?"母基金":"子基金",基金状态:status,基金编号:"YD-"+(i<6?"S":"P")+"0"+(i+1),基金级别:i===0?"一级":i<4?"二级":i===8?"四级":"三级",基金经理:manager(i),基金管理人:i<6?"启明股权投资管理有限公司":name.slice(0,2)+"基金管理有限公司",统一社会信用代码:"DEMO-FUND-"+(i+1),出资主体:"示例投资集团",基金注册地址:address("烟台",i),成立时间:"2024-03-18",工商登记时间:"2024-03-18",工商到期日期:"2034-03-17",组织机构代码:"DEMO-F"+i,法定代表人或执行事务合伙人:manager(i+1),是否简易管理:"否",基金认缴规模:size,基金实缴规模:paid,已投资金额:0,已投项目数:0,"返投目标金额（万元）":Math.round(size*.24),录入时间:"2026-10-15"});
+   Object.assign(r,{基金简称:i===8?"新源成长基金（联合）":name,基金名称:name+"投资合伙企业（有限合伙）",基金类型:[0,1,2,3,8].includes(i)?"母基金":"子基金",基金状态:status,基金编号:"YD-"+(i<6?"S":"P")+"0"+(i+1),基金级别:i===0?"一级":i<4?"二级":i===6?"四级":"三级",基金经理:manager(i),基金管理人:i<6?"启明股权投资管理有限公司":name.slice(0,2)+"基金管理有限公司",统一社会信用代码:"DEMO-FUND-"+(i+1),出资主体:"示例投资集团",基金注册地址:address("烟台",i),成立时间:"2024-03-18",工商登记时间:"2024-03-18",工商到期日期:"2034-03-17",组织机构代码:"DEMO-F"+i,法定代表人或执行事务合伙人:manager(i+1),是否简易管理:"否",基金认缴规模:size,基金实缴规模:paid,已投资金额:0,已投项目数:0,"返投目标金额（万元）":Math.round(size*.24),录入时间:"2026-10-15"});
    d.notes[r.id]={已投子基金信息:[],已投项目信息:[],项目持仓估值:[],现金流:[]};
   });
   projects(d,fs);holdings(d,fs);
@@ -330,22 +368,131 @@ const demoData=(()=>{
   registers(d,fs);workflows(d);
   return d;
  }
- // These two documents use the same generators as user-created reports, after db is bound.
+ // Freeze supplementary fields at the reporting cut, using the same source sheets
+ // as manual ledger entries. Live values from the business records take priority.
+ function ledgerNotes(d){
+  const funds=[...d.自管基金,...d.参股基金];
+  const parent=f=>funds.find(x=>d.notes[x.id].已投子基金信息.some(y=>y.关联档案===f.id));
+  const isPublic=p=>p.是否上市==="是",inProvince=p=>["苏州","无锡"].includes(p.运营主体所在地);
+  const sector=p=>p.清科行业==="人工智能"?"信息技术服务业":"制造业";
+  const honors=p=>p.企业简称+" · "+(isPublic(p)?"产业创新示范企业":"市级研发中心");
+  const exit=p=>p.项目状态==="全部退出"||p.项目状态==="部分退出";
+  const remaining=p=>p.项目状态==="全部退出"?0:p.项目状态==="部分退出"?.7:1;
+  const exitMethod=p=>exit(p)?isPublic(p)?"上市减持":"股权转让":"尚未退出";
+  const amount="累计已投金额（万元）",received="累计已退出金额（万元）",fair="最新估值（万元）";
+  const byId=id=>d.直投项目管理.find(p=>p.id===id);
+  function managed(f,n){
+   const invested=n.已投项目信息,partners=n["认缴/实缴信息"],marks=n.基金业绩[0],ipo=invested.filter(x=>isPublic(byId(x.关联档案)));
+   const bank=d.管理人库.find(x=>x.管理人名称===f.基金管理人);
+   const goal=f["返投目标金额（万元）"],claims=d.settings.policyClaims.filter(x=>x.fund===f.id&&x.status==="已认定");
+   const perf=fundReturns.analyze(d,f,quarterly.index("2026Q3"),quarterly.index);
+   const fees=total(n.基金管理费,"实付管理费（万元）");
+   const gross=fundReturns.xirr([...perf.flows.map(x=>[x.date,x.value]),[comparisonDate,perf.close+fees]]);
+   const listed=total(ipo,fair),cash=total(invested,received);
+   return {上级基金:parent(f)?.基金名称||"集团直接出资",基金管理人登记编号:bank.管理人登记号,基金托管人:"滨海商业银行托管部",
+    普通合伙人:f.基金管理人,有限合伙人:partners.filter(x=>x.投资角色==="有限合伙人").map(x=>x.投资人名称).join("、"),
+    备案时间:"2024-04-18",投资领域:[...new Set(invested.map(x=>byId(x.关联档案).清科行业))].join("、"),是否修订协议:"否",
+    存续期:"10 年","存续期 / 投资期":"5 年","存续期 / 退出期":"3 年",延长期:"2 年",投资期到期日:"2029-03-17",退出期到期日:"2032-03-17",延长期到期日:f.工商到期日期,运行期间:f.基金状态,
+    "管理费 / 投资期":"1.2% / 年","管理费 / 退出期":"1.2% / 年",投资期基准:"实缴规模",退出期基准:"实缴规模",计提期间:"按季度",托管费:"0.03% / 年",执行事务服务费:"已含管理费",
+    门槛收益率:"6%",超额收益分配比率:"20%",返投要求:goal+" 万元",达成情况:round(100*total(claims,"amount")/goal)+"%",完全退出子基金金额:0,部分退出子基金金额:0,
+    IPO项目数:ipo.length,"IPO项目持有股份权益市值（万元）":listed,IPO项目持有股份权益市值计算日期:ipo.length?comparisonDate:"无上市持仓",
+    "项目分红（万元）":total(invested.filter(x=>!exit(byId(x.关联档案))),received),"未兑现公允价值（万元）":n.基金估值[0]["在投估值（万元）"],
+    项目现金回报倍数:round(cash/total(invested,amount)),"基金已分配收益（万元）":perf.paid,"基金已投项目估值（万元）":total(invested,fair),
+    "基金投资收益倍数（Gross MOIC）":marks.MOIC,"基金总内部收益率（Gross IRR）":round(gross),
+    清算时间:"存续中","基金总体退出金额（万）":total(invested.filter(x=>exit(byId(x.关联档案))),received),收回本金时间:"本金回收中",备注:"模拟台账 · "+comparisonDate};
+  }
+  function participant(f,n,row){
+   const item=[...n.已投子基金信息,...n.已投项目信息].find(x=>x.id===row.id);
+   const p=byId(item.关联档案),sub=p?null:funds.find(x=>x.id===item.关联档案);
+   const notes=d.notes[item.关联档案],fin=notes.财务情况?.[0];
+   const ratio=item["权益比例（%）"],cost=p?item[amount]:item["我方实缴规模（万元）"];
+   const back=p?item[received]:round(total(notes.基金分配,"本期分配总金额（万元）")*ratio/100);
+   const mark=p?item[fair]:round(notes.基金估值[0]["期末净资产（万元）"]*ratio/100);
+   const sale=p&&exit(p)?back:0,multiple=round((mark+back)/cost);
+   const group=total(n.基金分配.filter(x=>x.是否内部投资人==="是"),"本期分配总金额（万元）"),nav=n.基金估值[0]["期末净资产（万元）"];
+   return {上一级基金名称:parent(f).基金名称,"市场化基金/常州国资基金":"市场化基金","其中：向金控集团分配金额（含清算回款）":group,
+    "基金估值（等于：所投项目估值之和+账上货币资金、金融资产+分配金额）":round(nav+row.累计向出资人分配金额),对应钟金控权益估值和回款:round(nav*.2+group),
+    "收益情况 / MOIC":n.基金业绩[0].MOIC,被投资企业性质:p?p.企业类型:"有限合伙企业",项目来源:p?p.项目来源:"管理人推荐",被投资企业注册地:p?p.运营主体所在地:"烟台",
+    详细地址:p?p.注册地址:sub.基金注册地址,"在江苏省内是否有实际经营业务的分/子公司":p&&inProvince(p)?"是":"否",门类:p?sector(p):"金融业",大类:p?p.清科行业:"股权投资基金",
+    首次投资时间:item.生效日期,投资次数:1,本基金累计投资金额:cost,"本基金累计投资金额所占股权比例（%）":p?round(notes.项目估值.at(-1)["最新持股比例（%）"]*cost/p.初始投资金额):ratio,
+    "退出状态（未退出/部分退出/全部退出）":p&&exit(p)?p.项目状态:"未退出","退出方式（上市减持、回购、股权转让、清算等）":p?exitMethod(p):"尚未退出",退出金额:sale,
+    剩余在投成本:p?round(cost*remaining(p)):cost,"剩余持股比例/稀释后持股比例（%）":ratio,[fair]:mark,在投成本对应估值:mark,
+    "分红、补偿等其他回收金额":round(back-sale),回收总金额:back,"项目盈亏情况（万元）":round(mark+back-cost),"项目收益倍数F=（C+E）/A":multiple,
+    "收益情况#2 / MOIC":multiple,"收益情况#2 / DPI":round(back/cost),荣誉奖项:p?honors(p):"基金不参评",
+    "项目阶段（种子/成长/成熟)":p?isPublic(p)?"成熟":"成长":sub.基金状态,是否IPO:p?p.是否上市:"不适用",上市板块:p?.上市板块||"不适用",上市进展:p?p.上市进展:"不适用",
+    "企业目前经营状态（正常/停业/破产）":"正常","当年营业收入（万元）":p?fin.本年累计营业收入:"按基金净值核算","当年净利润（万元）":p?fin.本年累计净利润:"按基金净值核算","数据类型（毛估/财报/审定）":p?fin.报表期间+"财报":"基金季报"};
+  }
+  function project(p,n){
+   const local=p.运营主体所在地==="烟台",cost=p.初始投资金额,v=n.项目估值?.[0],left=round(cost*remaining(p)),paid=cost>0;
+   const clause="连续两期未完成经营目标时启动协商回购程序";
+   const terms=projectStages.indexOf(p.项目状态)<4?"拟议条款":"按协议执行";
+   const other=p.拟投资金额;
+   return {被投资企业性质:p.企业类型,企业目前经营状态:"正常",被投资企业注册地:p.运营主体所在地,"在江苏省内是否有实际经营业务的分/子公司":inProvince(p)?"是":"否",
+    项目所属行业门类:sector(p),项目所属行业大类:p.清科行业,投资时间:"待出资",是否有董事会席位:paid?"是":"拟委派",投资角色:paid?"联合投资":"拟联合投资",
+    该轮共同投资者:p.id==="P0"?"新源成长基金（联合）":"滨海产业资本",其他投资者投资金额:p.id==="P0"?cost*.25:other,
+    是否有回购条款:"是",初始回购条款内容:clause,条款变更类型:"未变更",最新回购条款内容:clause,条款触发预警:terms,
+    退出状态:paid?exit(p)?p.项目状态:"未退出":"尚未出资",退出方式:paid?exitMethod(p):"不适用","项目最新估值(万元)":"投前测算 "+p.投前估值,
+    "估值增值%":paid?round((v["最新整体估值（万元）"]/p.投后估值-1)*100)+"%":"待出资","剩余/稀释后持股比例":"未持股",剩余在投成本:left,
+    "在投成本对应估值(C)":0,"在投部分增值(万元)":paid?round(v["未退出部分公允价值（万元）"]-left):0,"项目盈亏情况C+E-A":"待出资","MOIC[F=(C+E)/A]":"待出资","DPI[E/A]":"待出资",
+    上市板块:"未上市",股票代码:"未上市",荣誉奖项:honors(p),招商项目:local?"是":"否",落地形态:local?"本地产业园生产基地":"异地研发及生产基地",区内项目:local?"是":"否",财务投资项目:local?"否":"是",
+    与我方同轮次的其他方投资额合计:p.id==="P0"?cost*.25:other,"后续融资多少(我方投资之后其他方投资额合计)":paid?total(n.后续融资情况,"本轮融资总金额（万元）"):0};
+  }
+  for(const report of Object.keys(ledgerLayout)){
+   const cols=ledgerColumns(ledgerSchema(report));
+   for(const row of ledgerRows(report)){
+    const r=d[reportSource[report]].find(item=>item.id===row.sourceId),n=d.notes[r.id];
+    const extra=report==="项目台账报表"?project(r,n):report==="参股基金台账报表"?participant(r,n,row):managed(r,n);
+    const values={};
+    for(const col of cols){
+     const v=rawLedgerValue(row,col),supplement=rawLedgerValue(extra,col);
+     if((v==null||v==="")&&supplement!=null)values[col.key]=String(supplement);
+    }
+    (n.台账补录??=[]).push({id:"supp-"+row.id,report,row:row.id,values,basis:"模拟数据 · 2026 年三季度合伙协议、估值表及经营底稿",author:r.基金经理||r.项目经理,date:"2026-10-26"});
+   }
+  }
+ }
+ // Render documents and ledger snapshots after the workspace binds db.
  function documents(d){
+  ledgerNotes(d);
+  // Each archive folder has a downloadable source document backed by its own record.
+  for(const r of [...d.自管基金,...d.参股基金,...d.直投项目管理]){
+   const n=d.notes[r.id],fund=!!r.基金名称;
+   const folders=fund?{基本信息:"基金登记",投资流程:"基金立项",日常管理:"重要事项决策",运营管理:"基金业绩",投资人管理:"认缴/实缴信息",基金投资情况:"已投项目信息",退出管理:"退出计划"}:
+    {项目概况:"企业登记",投资流程:"项目立项",投后管理:"项目跟进"};
+   Object.assign(folders,{会议纪要:fund?"基金会议":"投后会议",协议文本:"协议签订"});
+   for(const [category,key] of Object.entries(folders)){
+    const label=r.基金简称||r.企业简称;
+    n.文档资料.push({id:"demo-doc-"+r.id+"-"+category,文件名称:label+"-"+category+"-摘录.txt",类别:category,附件类型:"TXT",上传人:r.基金经理||r.项目经理,上传时间:"2026-11-26",section:key});
+   }
+  }
   d.投资建议书=d.直投项目管理.slice(1,5).map((r,i)=>({id:"memo-"+i,project:r.id,name:r.项目名称+"投资建议书",author:r.项目经理,date:day(),version:1,text:source+"\n"+proposalText(r)}));
   d.行业报告=["2026-11-30","2026-09-30","2026-06-30"].map((date,i)=>{
    const report=buildIndustryReport(date);return {...report,id:"industry-"+i,text:source+"\n"+report.text};
   });
  }
  function file(id){
-  for(const n of Object.values(db.notes)){
+  for(const [owner,n] of Object.entries(db.notes)){
    const doc=n.文档资料?.find(x=>x.id===id);
    if(!doc)continue;
+   if(doc.section){
+    const r=[...db.自管基金,...db.参股基金,...db.直投项目管理].find(x=>x.id===owner);
+    const rows=n[doc.section]||[r];
+    const lines=rows.flatMap(row=>["",...Object.entries(row).filter(([k,v])=>
+     !["id","关联档案","projectId"].includes(k)&&!k.startsWith("cf_")&&v!==""&&v!=null&&typeof v!=="object"
+    ).map(([k,v])=>k+"　"+v)]);
+    return new File(["\ufeff"+[doc.文件名称,source,r.基金名称||r.项目名称,doc.section+" · 金额单位为人民币万元",...lines].join("\r\n")],doc.文件名称,{type:"text/plain"});
+   }
    const item=n.定期报告.find(x=>"demo-doc-"+x.id===id),q=item?.报告年度+"Q"+("一二三四".indexOf(item?.报告季度?.[0])+1);
    const record=n.基金业绩?.find(x=>x.基金季度===q)||n.财务情况?.find(x=>x.年度===item?.报告年度&&x.期间===item?.报告季度);
    const lines=Object.entries(record||{}).filter(([k])=>!["id","files"].includes(k)).map(([k,v])=>k+"　"+v);
+   if(!record&&item){
+    const task=(db.settings.intake||[]).find(x=>x.target===owner&&x.period===q);
+    lines.push("财务报送　"+(task?.status||"待核对"),"本期尚无已入账财报。以下列示经营跟进情况，未计入本期财务指标。");
+    if(task)lines.push("负责人　"+task.manager,"报送截止　"+task.due);
+    for(const row of n.项目跟进||[])if(row.跟进日期<=end(q))lines.push(row.跟进日期+"　"+row.事项名称+"　"+row.记录人员,"后续安排　"+row.下步计划);
+   }
    return new File(["\ufeff"+[item?.报告标题||doc.文件名称,source,"金额单位为人民币万元","",...lines].join("\r\n")],doc.文件名称,{type:"text/plain"});
   }
  }
- return {enabled,comparisonDate,storage,storageKey,create,documents,file};
+ return {enabled,mode,hasPrevious,comparisonDate,storage,storageKey,files,create,documents,file};
 })();

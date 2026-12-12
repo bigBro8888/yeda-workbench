@@ -60,10 +60,20 @@ const cloud = (() => {
   $("#cy-search").setAttribute("aria-label","搜索基金、项目、功能");
   $("#cy-ai").setAttribute("aria-label","AI 助手");
   if(!team&&!$("#data-mode")){
-   const url=new URL(location.href);url.searchParams.set("demo",showingDemo?"0":"1");url.hash="";
-   const mode=document.createElement("a");
-   mode.href=url.href;mode.id="data-mode";mode.textContent=showingDemo?"演示数据":"进入演示";
-   mode.title=showingDemo?"虚拟数据，仅供演示。点击切换至原浏览器档案":"在独立数据区体验完整演示，不改动现有档案";
+   const mode=document.createElement("select");
+   mode.id="data-mode";mode.setAttribute("aria-label","数据来源");
+   mode.add(new Option("演示数据","1"));
+   if(demoData.hasPrevious)mode.add(new Option("上版演示","previous"));
+   mode.add(new Option("本地档案","0"));
+   mode.value=demoData.mode;
+   mode.title=showingDemo?"虚拟数据，仅供演示。切换到本地档案可查看原有数据":"当前使用本地档案。切换到演示数据可查看完整的模拟业务";
+   mode.addEventListener("change",()=>{
+    const url=new URL(location.href);
+    url.searchParams.set("demo",mode.value);
+    // The visited URL owns its selection, even when restored from the browser cache.
+    mode.value=demoData.mode;
+    location.assign(url);
+   });
    $("#identity").before(mode);
   }
   document.title=titleFor(page)+" · "+systemName;

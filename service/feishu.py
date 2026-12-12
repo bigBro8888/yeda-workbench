@@ -27,7 +27,7 @@ def digest(data,day):
             ("到期跟进",sum(not t.get("signal") and bool(t.get("assignee")) and not t.get("closed") and t["due"]<=day for t in s.get("collaboration",[]))),
             ("到期投委会",sum(m["status"]=="表决中" and m["date"]<=day for m in s.get("committees",[])))]
     lines=[k+" "+str(n)+" 项" for k,n in counts if n]
-    return ("业达投资云 · "+day+"\n"+"\n".join(lines)+"\n请登录工作台核对。") if lines else ""
+    return ("投资管理系统 · "+day+"\n"+"\n".join(lines)+"\n请登录工作台核对。") if lines else ""
 
 def payload(text,secret,stamp):
     sign=hmac.new((str(stamp)+"\n"+secret).encode(),b"",hashlib.sha256).digest()

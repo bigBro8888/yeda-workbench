@@ -2,11 +2,14 @@
 const reportStudio=(()=>{
  const names=["经营摘要","业绩变化与核对","现金流复算与损益归因","企业经营与风险","当前持有关系与投资底稿","复核清单"];
  const caption=n=>n===names[4]?"季末持有关系与投资底稿":n;
- const userKey=()=>"yeda.report."+JSON.stringify([!!team,actor(),rid||db.自管基金[0]?.id||db.参股基金[0]?.id]);
+ const userKey=()=>(typeof demoData==="undefined"?"yeda.report.":demoData.storageKey("yeda.report."))+JSON.stringify([!!team,actor(),rid||db.自管基金[0]?.id||db.参股基金[0]?.id]);
  const get=(key,d)=>JSON.parse(localStorage.getItem(key)||"null")||d;
  const metrics=["累计投资成本","累计回款","净 IRR","DPI","TVPI","MOIC"];
  const visuals=["价值倍数","投资与回款","本季损益构成","穿透成本前五企业","净 IRR 趋势","DPI 趋势","MOIC 趋势"];
- const standard={title:"基金经营季报",sections:names,metrics,charts:visuals.slice(0,4),span:4,compare:"previous",theme:"navy",brand:"业达投资云"};
+ // Upgrade only the previous default on read. Saved reports and custom issuer names stay intact.
+ const brandName=value=>!value||value==="业达投资云"?systemName:value;
+ const withBrand=cfg=>({...cfg,brand:brandName(cfg.brand)});
+ const standard={title:"基金经营季报",sections:names,metrics,charts:visuals.slice(0,4),span:4,compare:"previous",theme:"navy",brand:systemName};
  const presets=[
   ["完整经营季报",standard],
   ["领导简报",{...standard,title:"季度经营简报",sections:[names[0],names[1],names[3],names[5]],metrics:metrics.slice(1,5),charts:visuals.slice(0,2),span:2,theme:"teal"}],
@@ -18,10 +21,10 @@ const reportStudio=(()=>{
    {title:"盈利能力比较",source:"企业净利率",style:"条形图",metrics:[],slot:2,note:"按本年累计净利润与营业收入计算。"}
   ]}]
  ];
- const libraryKey=()=>"yeda.report.designs."+JSON.stringify([!!team,actor()]);
+ const libraryKey=()=>(typeof demoData==="undefined"?"yeda.report.designs.":demoData.storageKey("yeda.report.designs."))+JSON.stringify([!!team,actor()]);
  const designs=()=>[...presets,...get(libraryKey(),[])];
  let temporary=null;
- const prefs=()=>({...standard,...(temporary||get(userKey(),{}))});
+ const prefs=()=>withBrand({...standard,...(temporary||get(userKey(),{}))});
  function withTemplate(cfg,render){
   const previous=temporary;
   try{temporary=cfg;return render()}finally{temporary=previous}
@@ -183,7 +186,7 @@ const reportStudio=(()=>{
  const draftText=kind=>kind!=="LP 运营报告"&&draft?.kind===kind&&draft.scope===scope()?draft.text:"";
  const supplement=text=>text?'<h2>分析说明 · 待人工复核</h2><p style="white-space:pre-wrap">'+esc(text)+'</p>':"";
  function format(body,extras=[],settings=prefs(),text=draftText(quarterly.title)){
-  const chunks=body.split(/(?=<h2>)/),cover=chunks.shift().replace("　基金经营季报　·　生成于 ",()=>"　"+esc(settings.title)+"　·　生成于 ").replace("<small>业达投资云",()=>"<small>"+esc(settings.brand||"业达投资云")).replace('class="qr-cover"',()=> 'class="qr-cover" style="background:'+({navy:"#112e4e",teal:"#075e5b",plum:"#463569"}[settings.theme]||"#112e4e")+'"');
+  const chunks=body.split(/(?=<h2>)/),cover=chunks.shift().replace("<h1>基金经营季报</h1>",()=>"<h1>"+esc(settings.title)+"</h1>").replace("<small>"+esc(systemName),()=>"<small>"+esc(brandName(settings.brand))).replace('class="qr-cover"',()=> 'class="qr-cover" style="background:'+({navy:"#112e4e",teal:"#075e5b",plum:"#463569"}[settings.theme]||"#112e4e")+'"');
   const parts=chunks.map((s,i)=>s.replace(/<h2>.*?<\/h2>/,"<h2>"+caption(names[i])+"</h2>").replace(/<div class="qr-foot">.*$/s,""));
   const foot=body.match(/<div class="qr-foot">.*$/s)?.[0]||"</div>";
   const extraNote=settings.preview?"":supplement(text);
@@ -220,7 +223,7 @@ const reportStudio=(()=>{
   const original=db,route=location.hash,stamp=day();
   const fixed=(cfg.template.blocks||[]).filter(x=>x.note).length;
   const period=base.quarter||(["基金投资报告","投后风险报告"].includes(base.kind)?"全部期间":"当前档案");
-  modal("批量编制 · "+base.kind,'<div id="rs-batch"><p>'+esc(period)+" · "+esc(cfg.template.brand||"业达投资云")+' · '+(team?"逐份保存为团队草稿":"逐份保存到本浏览器")+'，不自动签发或发送。</p>'+
+  modal("批量编制 · "+base.kind,'<div id="rs-batch"><p>'+esc(period)+" · "+esc(brandName(cfg.template.brand))+' · '+(team?"逐份保存为团队草稿":"逐份保存到本浏览器")+'，不自动签发或发送。</p>'+
    (lp?'<p>'+esc(owner.基金名称)+' · 使用基金通用 LP 模板，按档案编号及名称分别匹配收付。请逐份核对，签发后仍需单独授权。</p>':'<p>所有基金沿用当前模板，按各自档案取数，不带入个人分析稿。'+(fixed?"模板中有 "+fixed+" 段固定说明，请预览核对基金名称和数据。":"")+'</p>')+
    '<div class="bar"><input id="batch-search" placeholder="'+(lp?"搜索投资人或编号":"搜索基金")+'" aria-label="搜索名称"><select id="batch-filter" '+(lp?"hidden":"")+' aria-label="基金类型"><option value="">全部类型</option><option>自管基金</option><option>参股基金</option></select>'+
    '<button type="button" id="batch-all">全选筛选结果</button><button type="button" id="batch-none">清空选择</button></div>'+
@@ -304,15 +307,15 @@ const reportStudio=(()=>{
  const tools=()=>'<div class="rs-tools">'+[["模板设计","template"],["AI 撰稿","ai"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...batchButton(quarterly.title),["版本与签发","archive"],["定时生成","schedule"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
  const layoutKey=(kind,subject)=>userKey()+".layout."+kind+(subject?"."+JSON.stringify(subject):"");
  function layoutPrefs(kind,subject){
-  if(temporary)return temporary;
+  if(temporary)return withBrand(temporary);
   if(typeof localStorage==="undefined")return {order:[]};
-  const base=get(layoutKey(kind),{brand:"业达投资云",theme:"navy",order:[]});
-  return subject?get(layoutKey(kind,subject),{brand:base.brand,theme:base.theme,order:base.order}):base;
+  const base=get(layoutKey(kind),{brand:systemName,theme:"navy",order:[]});
+  return withBrand(subject?get(layoutKey(kind,subject),{brand:base.brand,theme:base.theme,order:base.order}):base);
  }
  function layout(kind,raw,context,note=temporary?"":draftText(kind)){
   const cfg=layoutPrefs(kind,context?.project?.id||context?.subject),parts=raw.split(/(?=<h2>)/);
   const color={navy:"#112e4e",teal:"#075e5b",plum:"#463569"}[cfg.theme]||"#112e4e";
-  const cover=parts.shift().replace("<small>业达投资云",()=>"<small>"+esc(cfg.brand||"业达投资云")).replace('class="qr-cover"',()=>'class="qr-cover" style="background:'+color+'"');
+  const cover=parts.shift().replace("<small>"+esc(systemName),()=>"<small>"+esc(brandName(cfg.brand))).replace('class="qr-cover"',()=>'class="qr-cover" style="background:'+color+'"');
   const order=[...new Set([...(cfg.order||[]),...parts.keys()])].filter(i=>Number.isInteger(i)&&i>=0&&i<parts.length);
   const chapters=order.map(i=>parts[i]);
   for(const [i,c] of (cfg.blocks||[]).entries()){
@@ -322,7 +325,7 @@ const reportStudio=(()=>{
   return cover+chapters.join("")+(kind==="LP 运营报告"?"":supplement(note));
  }
  function designLayout(reset=false){
-  const {kind,subject}=snapshot(),cfg=reset?{brand:"业达投资云",theme:"navy",order:[]}:layoutPrefs(kind,subject);
+  const {kind,subject}=snapshot(),cfg=reset?{brand:systemName,theme:"navy",order:[]}:layoutPrefs(kind,subject);
   const html=withTemplate({order:[]},()=>investor.screen(true));
   const names=Array.from(new DOMParser().parseFromString(html,"text/html").querySelectorAll(".iv-doc > h2"),n=>n.textContent);
   if(!names.length)throw Error("请先选择报告对象");
@@ -335,7 +338,7 @@ const reportStudio=(()=>{
   previewLayout();
  }
  function readLayout(){
-  return {brand:$("#rs-brand").value.trim()||"业达投资云",theme:$("#rs-theme").value,...reportSections.read()};
+  return {brand:$("#rs-brand").value.trim()||systemName,theme:$("#rs-theme").value,...reportSections.read()};
  }
  function clearPreview(err){
   $("#rs-status").textContent=err.message;
@@ -358,7 +361,7 @@ const reportStudio=(()=>{
   modal("定时生成 · "+cfg.kind,'<p>'+esc($("#iv-root").selectedOptions[0].textContent+(who?" · "+who:""))+'</p><p>'+rule+'。指定日 09:00 后执行，错过时补本期。每期只生成一份待复核稿，不自动发送或授权。</p>'+(admin?'<label>生成日（1 至 28）<input id="rs-runDay" type="number" min="1" max="28" value="'+(current?.day||1)+'"></label>'+btn(current?"更新并启用当前计划":"启用当前计划","rs-planSave","","primary")+'<h3>全部专项报告计划</h3>'+items.map(x=>'<div class="rs-line"><label>'+esc([x.fund_name,x.kind,x.person,x.day+" 日",x.enabled?"启用":"暂停",x.result||"待执行"].filter(Boolean).join(" · "))+'</label>'+btn(x.enabled?"暂停":"启用",x.enabled?"rs-pausePlan":"rs-startPlan",x.id)+'</div>').join(""):'<p>请由团队管理员在业务基金中设置。演示数据不会创建后台任务。</p>'));
  }
  const versionTools=kind=>'<div class="rs-tools">'+[["模板设计","layout"],...(kind==="LP 运营报告"?[]:[["AI 撰稿","ai"]]),["定时生成","plans"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...batchButton(kind),["版本与签发","archive"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
- const key="yeda.report.archive.v1";
+ const key=(typeof demoData==="undefined"?"yeda.report.archive.v1":demoData.storageKey("yeda.report.archive.v1"));
  const api=body=>teamRequest("report",body);
  function snapshot(){
   const kind=$("#iv-type").value,fund=$("#iv-root").value,quarter=$("#iv-period")?.value||"";
@@ -386,9 +389,9 @@ const reportStudio=(()=>{
   const load=k=>team?api({action:"read",id:k}):list.find(x=>x.id===k);
   const [old,now]=await Promise.all([load(selected),load(id)]);
   const choices=matches.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===selected?"selected":"")+'>'+esc([r.created,r.author,r.status,r.id.slice(0,8)].join(" · "))+'</option>').join("");
-  modal("版本对比",'<div class="rd-view"><h3>'+esc(current.title)+'</h3><div class="bar"><label>选择基准稿 <select id="rd-base">'+choices+'</select></label>'+btn("更新对比","rs-compare",id)+btn("返回版本列表","rs-archive")+'</div>'+
+  modal("版本对比",'<div class="rd-view"><h3>'+esc(current.title)+'</h3><div class="bar"><label>选择基准稿 <select id="rd-base">'+choices+'</select></label>'+btn("更新对比","rs-compare",id)+'</div>'+
    previousReview(old)+reportDiff.render(old,now)+'<div class="bar">'+btn("查看基准稿","rs-open",selected)+btn("查看当前稿","rs-open",id)+
-   (team&&now.status==="待复核"&&now.author!==actor()&&["管理员","审批人"].includes(team.user.role)?btn("复核当前稿","rs-review",id,"primary"):"")+'</div></div>');
+   (team&&now.status==="待复核"&&now.author!==actor()&&["管理员","审批人"].includes(team.user.role)?btn("复核当前稿","rs-review",id,"primary"):"")+'</div></div>',false,btn("返回版本列表","rs-archive","","link"));
   $("#modal").scrollTop=0;
  }
  async function delivery(){
@@ -398,7 +401,7 @@ const reportStudio=(()=>{
   const display=t=>t?esc(t.slice(0,19).replace("T"," ")):"—";
   modal("LP 报告交付跟踪",'<p>仅列已签发版本。未授权按版本计，其余按版本和账号计。调阅表示成功获取报告，收悉由账号主动确认，不代表认可内容。</p>'+
    '<div class="bar"><input id="delivery-query" aria-label="搜索报告或账号" placeholder="搜索报告、版本号或账号"><select id="delivery-filter" aria-label="交付状态"><option value="">全部状态</option>'+
-   states.map((s,i)=>'<option value="'+s+'">'+s+'（'+counts[i]+'）</option>').join("")+'</select>'+btn("刷新","rs-delivery")+btn("返回版本列表","rs-archive")+'</div><div id="delivery-results"></div>');
+   states.map((s,i)=>'<option value="'+s+'">'+s+'（'+counts[i]+'）</option>').join("")+'</select>'+btn("刷新","rs-delivery")+'</div><div id="delivery-results"></div>',false,btn("返回版本列表","rs-archive","","link"));
   const query=$("#delivery-query"),filter=$("#delivery-filter"),box=$("#delivery-results");
   function draw(){
    const q=query.value.trim().toLowerCase();
@@ -629,7 +632,7 @@ const reportStudio=(()=>{
   if(a==="template")return template();
   if(a==="load"){
    const choice=designs()[Number($("#rs-preset").value)];
-   if(choice)template({...standard,...choice[1]},Number($("#rs-preset").value));
+   if(choice)template(withBrand({...standard,...choice[1]}),Number($("#rs-preset").value));
    return;
   }
   if(a==="copy"){

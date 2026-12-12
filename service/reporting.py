@@ -15,7 +15,7 @@ def template(body):
     parts=cfg.get("sections")
     allowed={"经营摘要","业绩变化与核对","现金流复算与损益归因","企业经营与风险","当前持有关系与投资底稿","复核清单"}
     require(isinstance(parts,list) and 2<=len(parts)<=6 and all(isinstance(x,str) for x in parts) and len(set(parts))==len(parts) and set(parts)<=allowed and "复核清单" in parts,"模板章节无效")
-    brand=cfg.get("brand","业达投资云")
+    brand=cfg.get("brand","投资管理系统")
     theme=cfg.get("theme","navy")
     require(isinstance(brand,str) and 0<len(brand)<=48 and theme in ("navy","teal","plum"),"封面配置无效")
     metrics=["累计投资成本","累计回款","净 IRR","DPI","TVPI","MOIC"]
@@ -74,7 +74,7 @@ SPECIAL_SOURCES={
 def layout(body):
     cfg=body.get("template",{})
     require(isinstance(cfg,dict),"模板无效")
-    brand,theme,order=cfg.get("brand","业达投资云"),cfg.get("theme","navy"),cfg.get("order",[])
+    brand,theme,order=cfg.get("brand","投资管理系统"),cfg.get("theme","navy"),cfg.get("order",[])
     require(isinstance(brand,str) and 0<len(brand.strip())<=48 and theme in ("navy","teal","plum"),"封面配置无效")
     require(isinstance(order,list) and len(order)<=32 and all(type(i) is int for i in order)
             and sorted(order)==list(range(len(order))),"章节顺序无效")

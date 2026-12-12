@@ -23,11 +23,21 @@ const recordView=(()=>{
  }
  function header(r,tree){
   const f=fund(),isPost=!f&&projectDetailMode()==="post";
-  const back=workspaceNav.backLink()||(isPost?btn("‹ 投后管理","nav","投后管理","link"):"");
-  const shortcut=f?(page==="自管基金"&&!scopedReader()?link("募资管理","募资管理",rid):"")+link("组合投后风险","投后管理",rid,"组合风险")+link("数据穿透","数据穿透",rid)+link("投资报告","投资报告",rid):committeeDesk.jump(r,"投委会")+link(isPost?"投前档案":"投后档案",page,rid,isPost?"项目概况":"企业概况","",isPost?"pre":"post");
+  const shortcut=f?(page==="自管基金"&&!scopedReader()?link("募资管理","募资管理",rid):"")+
+   link("组合投后风险","投后管理",rid,"组合风险")+link("数据穿透","数据穿透",rid)+link("投资报告","投资报告",rid):committeeDesk.jump(r,"投委会");
+  const modes=f?"":'<div class="rv-modes" role="group" aria-label="切换项目档案">'+[["pre","投前"],["post","投后"]].map(([key,text])=>
+   '<button type="button" data-a="archiveMode" data-v="'+key+'" aria-label="'+text+'档案" aria-pressed="'+(isPost===(key==="post"))+'">'+text+'<span>档案</span></button>').join("")+'</div>';
   const title=f?r.基金名称:r.项目名称;
-  const tabs=Object.keys(tree).map(k=>btn(k,"detailGroup",k,k===group?"active":"")).join("");
-  return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div><div class="rv-title"><h1>'+show(title)+'</h1><div><span class="rv-tag">'+show(f?r.基金状态:r.项目状态)+'</span>'+show(f?r.基金经理:r.项目经理)+'　·　'+show(r.管理平台)+'</div></div><div class="rv-tools">'+back+personal.tools()+shortcut+btn("业务动态","cyHistory","","link")+btn("编辑","edit",r.id)+(workspaceNav.fromList()?"":btn("返回列表","listBack",page))+'</div></div><div class="rv-tabs">'+tabs+'</div></div>';
+  const strip=(items,selected,action,cls,label)=>'<div class="'+cls+'" role="group" aria-label="'+esc(label)+'">'+items.map(k=>
+   '<button type="button" data-a="'+action+'" data-v="'+esc(k)+'" class="'+(k===selected?"active":"")+'" aria-pressed="'+(k===selected)+'">'+esc(k)+'</button>').join("")+'</div>';
+  const tabs='<div class="rv-sections">'+modes+strip(Object.keys(tree),group,"detailGroup","rv-tabs","档案栏目")+'</div>'+
+   (tree[group].length>1?strip(tree[group],sub,"detailSub","rv-subtabs",group+"子栏目"):"");
+  const meta='<div class="rv-meta"><span class="rv-tag">'+show(f?r.基金状态:r.项目状态)+'</span>'+
+   '<span>'+show(f?r.基金经理:r.项目经理)+' · '+show(r.管理平台)+'</span>'+
+   '<div class="rv-related" role="group" aria-label="关联业务">'+shortcut+'</div></div>';
+  const tools=personal.tools()+btn("业务动态","cyHistory","","link")+btn("编辑","edit",r.id);
+  return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div>'+
+   '<div class="rv-title"><h1>'+show(title)+'</h1>'+meta+'</div><div class="rv-tools" role="group" aria-label="档案操作">'+tools+'</div></div>'+tabs+'</div>';
  }
  function overview(r){
   const f=fund();

@@ -38,7 +38,7 @@ function renderWorkspaceSidebar(){
  const sidebar=$("#sidebar");
  if(!sidebar.querySelector("nav[data-workspace]")){
   const menu=menus.map(([key,label,icon,group])=>(group?'<div class="ng">'+esc(group)+'</div>':"")+cmd("nav",ico(icon)+esc(label),"navbtn",key)).join("");
-  sidebar.innerHTML='<div class="brand"><div class="emblem"><svg width="31" height="30" viewBox="0 0 32 30" fill="white"><path d="M1 7h7l8 10-4 5zM23 3h8L15 27H7z"/></svg></div><div><strong>业达投资</strong><small>YEDA INVESTMENT</small></div>'+cmd("menu","×","collapse")+'</div><nav data-workspace>'+menu+'</nav><div class="profile"><div class="avatar"></div><div><span class="profileName"></span><small></small></div><button class="switcher" data-act="identity" title="切换演示身份" aria-label="切换演示身份">⇄</button></div>';
+  sidebar.innerHTML='<div class="brand"><div class="emblem"><svg width="31" height="30" viewBox="0 0 32 30" fill="white"><path d="M1 7h7l8 10-4 5zM23 3h8L15 27H7z"/></svg></div><div><strong>投资管理系统</strong><small>INVESTMENT MANAGEMENT</small></div>'+cmd("menu","×","collapse")+'</div><nav data-workspace>'+menu+'</nav><div class="profile"><div class="avatar"></div><div><span class="profileName"></span><small></small></div><button class="switcher" data-act="identity" title="切换演示身份" aria-label="切换演示身份">⇄</button></div>';
  }
  for(const item of sidebar.querySelectorAll(".navbtn")){
   const active=item.dataset.id===route;

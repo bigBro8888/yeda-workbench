@@ -73,7 +73,8 @@ const fundLens=(()=>{
    if(document.activeElement===end)return navigate(page,rid,mode,end.value);
    return notice("对比起点须早于基准日");
   }
-  navigate(page,rid,mode,end.value,from?.value||"");
+  const last=typeof showingDemo!=="undefined"&&showingDemo&&rid==="all"&&periodMode(mode)&&!from?demoData.comparisonDate:"";
+  navigate(page,rid,mode,end.value||last,from?.value||"");
  }
  document.addEventListener("change",e=>{
   if(e.target.matches(".fl-all [data-branch]"))navigate(page,rid,group,sub,e.target.value);
@@ -380,7 +381,8 @@ const fundLens=(()=>{
   }
   if(page==="数据穿透"){
    const selected=mode==="当前"?box.querySelector('[aria-pressed="true"]').dataset.lens:mode;
-   const target=mode==="当前"?"":date.value;
+    const last=typeof showingDemo!=="undefined"&&showingDemo&&!sample&&periodMode(mode)&&!from?demoData.comparisonDate:"";
+   const target=mode==="当前"?"":date.value||last;
    if(target!==sub||selected!==group||mode==="当前"||periodMode(mode)||selectedPeriod!==""){
     navigate(page,rid,selected,target,world?"world":periodMode(mode)?from?.value||"":selectedPeriod);return;
    }

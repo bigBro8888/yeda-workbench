@@ -29,8 +29,8 @@ function paymentOrders(){
  return allFunds().flatMap(f=>Object.entries(receiptFields).flatMap(([section,[direction,field]])=>(db.notes[f.id]?.[section]||[]).filter(n=>n.状态==="审批通过").map(n=>({key:cashAudit.key(f.id,section,n.id),entry:n.id,owner:f.id,name:f.基金名称+(n.投资人名称?" · "+n.投资人名称:""),counterparty:n.投资人名称||n.投资人||n.出资主体,plan:n.分配方案,lp:n.投资人编号,section,direction,amount:n[field],receipt:receipts.find(x=>x.entry===n.id&&x.owner===f.id&&x.section===section)}))));
 }
 function paymentSettlement(){
- const orders=paymentOrders();
- return panel(title("业务收付款核对")+table(["基金","业务单据","方向","审批金额（万元）","回单状态","操作"],orders.map(o=>[esc(o.name),o.section,o.direction,esc(o.amount),o.receipt?"已核对":"待财务确认",o.receipt?btn("收付款证明","receiptPrint",o.key,"link"):(!team||["管理员","财务"].includes(team.user.role))?btn("登记回单","receiptForm",o.key,"link"):"—"])));
+ const orders=paymentOrders().sort((a,b)=>Number(!!a.receipt)-Number(!!b.receipt));
+ return panel(title("业务收付款核对")+'<div class="settlement">'+table(["基金","业务单据","方向","审批金额（万元）","回单状态","操作"],orders.map(o=>[esc(o.name),o.section,o.direction,esc(o.amount),o.receipt?"已核对":"待财务确认",o.receipt?btn("收付款证明","receiptPrint",o.key,"link"):(!team||["管理员","财务"].includes(team.user.role))?btn("登记回单","receiptForm",o.key,"link"):"—"]))+'</div>');
 }
 function printNote(row,cols){
  const extras=customFields.stageDefs(db,page,sub,true).filter(f=>Object.hasOwn(row,f.key));
@@ -39,7 +39,7 @@ function printNote(row,cols){
   cols=[...cols,...extras.map(f=>f.label)];
  }
  const trace=(db.notes.daily||[]).filter(t=>t.objectId===rid&&t.entryId===row.id&&(!t.sub||t.sub===sub));
- return '<div class="printDoc"><small>业达投资 · 业务单据</small><h3>'+esc(sub)+'</h3><p>'+esc(record()?.基金名称||record()?.项目名称||"")+'</p>'+kv(row,cols)+(trace.length?table(["提交人","提交时间","审批人","审批结果","处理时间"],trace.map(t=>[t.person,t.date,t.reviewer,t.stage,t.reviewedAt].map(v=>esc(first(v))))):"")+'</div>';
+ return '<div class="printDoc"><small>'+esc(systemName)+' · 业务单据</small><h3>'+esc(sub)+'</h3><p>'+esc(record()?.基金名称||record()?.项目名称||"")+'</p>'+kv(row,cols)+(trace.length?table(["提交人","提交时间","审批人","审批结果","处理时间"],trace.map(t=>[t.person,t.date,t.reviewer,t.stage,t.reviewedAt].map(v=>esc(first(v))))):"")+'</div>';
 }
 function paymentsView(){
  const directions=["收款","付款"];const pack=[];
@@ -50,7 +50,7 @@ function paymentsView(){
  }
  for(const f of allFunds())for(const r of db.notes[f.id]?.现金流||[])pack.push([f.基金名称,r.发生时间,r.类型,r["发生金额（万元）"],"基金现金流"]);
  const rows=pack.filter(r=>(!filter||r[2]===filter)&&r.some(v=>String(v??"").includes(query))).sort((a,b)=>String(b[1]).localeCompare(String(a[1])));
- return paymentSettlement()+panel(title("支付现金流")+'<form id="paymentFilter" class="queryline">'+input("关键字",query)+input("资金去向",filter,directions)+'<button>查询</button></form>'+table(["项目 / 基金","发生日期","资金去向","金额（万元）","业务来源"],rows.map(r=>r.map(esc))));
+ return paymentSettlement()+panel(title("支付现金流")+'<form id="paymentFilter" class="queryline">'+input("关键字",query)+input("资金去向",filter,directions)+'<button>查询</button></form>'+'<div class="settlement">'+table(["项目 / 基金","发生日期","资金去向","金额（万元）","业务来源"],rows.map(r=>r.map(esc)))+'</div>');
 }
 function finalLedgerRow(r,report,source,notes){
  if(report==="项目台账报表"){
@@ -105,7 +105,7 @@ document.addEventListener("click",async e=>{
   if(["receiptForm","receiptPrint","confirmReceipt"].includes(a)){
    const o=paymentOrders().find(x=>x.key===v);if(!o)return;
    if(a==="receiptForm")modal("登记财务回单",kv({基金:o.name,业务类型:o.section,资金去向:o.direction,审批金额:o.amount},["基金","业务类型","资金去向","审批金额"])+input("回单编号","",null,true)+input("到账日期",day(),null,true)+'<label>银行回单原件（选填，8 MB 以内）<input id="cash-original" type="file" accept=".pdf,.png,.jpeg,.jpg,.xlsx"></label>'+btn("确认回单","confirmReceipt",v,"primary"));
-   if(a==="receiptPrint"){const r=o.receipt;modal("收付款证明",'<div class="printDoc"><h3>收付款证明</h3>'+kv({基金:o.name,业务类型:o.section,资金去向:r.direction,"金额（万元）":r.amount,发生日期:r.date,回单编号:r.reference,财务确认人:r.actor},["基金","业务类型","资金去向","金额（万元）","发生日期","回单编号","财务确认人"])+'</div>'+cashAudit.evidence(r)+btn("打印证明","printNow"));return}
+   if(a==="receiptPrint"){const r=o.receipt;modal("收付款证明",'<div class="printDoc"><h3>收付款证明</h3>'+(typeof showingDemo!=="undefined"&&showingDemo?'<p>模拟数据，仅供演示，不作收付款凭证。</p>':'')+kv({基金:o.name,业务类型:o.section,资金去向:r.direction,"金额（万元）":r.amount,发生日期:r.date,回单编号:r.reference,财务确认人:r.actor},["基金","业务类型","资金去向","金额（万元）","发生日期","回单编号","财务确认人"])+'</div>'+cashAudit.evidence(r)+btn("打印证明","printNow"));return}
    if(a==="confirmReceipt"){const reference=el.form.elements.回单编号.value.trim(),date=el.form.elements.到账日期.value;if(!reference||!date||!cashAudit.cents(o.amount))throw Error("请核对审批金额、回单编号和发生日期");
     const file=$("#cash-original").files[0],upload=await intakeCore.evidence(file);
     if(team)await sharedSave("receipt",{entry:o.entry,section:o.section,owner:o.owner,reference,date,upload});

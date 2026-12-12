@@ -73,12 +73,13 @@ const investor=(()=>{
   if(!count&&!invested)return parentLine+'<div class="iv-none">'+(limited?"当前授权范围没有可见的投资关系":"暂无已登记的下级基金或项目")+tools+'</div>';
   return parentLine+'<details '+(detail?'':'open')+' class="iv-nest"><summary>直接下级基金 '+count+' 支　·　直接投资项目 '+invested+' 个</summary><div class="iv-children">'+branches(root,[root])+'</div>'+tools+'</details>';
  }
+ function setBranch(toggle,open){
+  toggle.setAttribute("aria-expanded",String(open));
+  toggle.closest(".iv-branch").querySelector(":scope > .iv-children").hidden=!open;
+ }
  document.addEventListener("click",e=>{
   const toggle=e.target.closest(".iv-toggle");
-  if(!toggle)return;
-  const open=toggle.getAttribute("aria-expanded")==="true";
-  toggle.setAttribute("aria-expanded",String(!open));
-  toggle.closest(".iv-branch").querySelector(":scope > .iv-children").hidden=open;
+  if(toggle)setBranch(toggle,toggle.getAttribute("aria-expanded")!=="true");
  });
  const entityKey=p=>String(p.统一社会信用代码||"").trim()? "code:"+String(p.统一社会信用代码).trim().toUpperCase():"id:"+p.id;
  function trace(d,root,asOf=""){
@@ -258,7 +259,7 @@ const investor=(()=>{
  });
  const opts=["基金投资报告","LP 运营报告","投后风险报告",quarterly.title,...reportLibrary.titles];
  const heading=t=>'<h2>'+esc(t)+'</h2>';
- function screen(exporting=false){
+ function screen(exporting=false,from){
   const sample=rid==="sample",d=sample?example(page==="投资报告"&&group==="投后风险报告"):db,root=funds(d).find(f=>f.id===rid)||funds(d)[0];
   if(sample&&page==="投资报告"&&group!==quarterly.title&&group){
    const p=d[project][0],n=d.notes[root.id];
@@ -299,9 +300,9 @@ const investor=(()=>{
    const all=rid==="all"||rid==="all-sample";
    const demo=rid==="all-sample";
    const scopes=[["单只基金","single"],["集团持仓","all"],["集团示例","all-sample"]];
-   const nav=panel('<div class="pills">'+scopes.map(([label,id])=>btn(label,"fundScope",id,id===(all?rid:"single")?"active":"")).join("")+'</div>');
-   if(all)return '<div class="cy-intro iv"><div><h1>数据穿透</h1><span>'+(demo?"独立演示数据":"集团持仓 · 自管基金与关联投资 · 万元")+'</span></div></div>'+nav+panel(fundLens.groupView(demo?groupExample():db,demo,sub,detailMode,group));
-   top+=nav;
+   const nav='<div class="pills lens-scope">'+scopes.map(([label,id])=>btn(label,"fundScope",id,id===(all?rid:"single")?"active":"")).join("")+'</div>';
+   if(all)return '<div class="cy-intro iv"><div><h1>数据穿透</h1><span>'+(demo?"独立演示数据":"集团持仓 · 自管基金与关联投资 · 万元")+'</span></div>'+nav+'</div>'+panel(fundLens.groupView(demo?groupExample():db,demo,sub,detailMode,group));
+   top='<div class="cy-intro iv"><h1>数据穿透</h1>'+nav+selector+'</div>';
   }
   if(!sample&&rid&&!funds(d).some(f=>f.id===rid)){
    return top+panel("当前范围找不到这支基金。"+go("重新选择基金",page));
@@ -315,28 +316,32 @@ const investor=(()=>{
   const {rows,companies,issues}=trace(d,root,cut);
   const children=rows.filter(x=>x.k===child),direct=children.filter(x=>x.depth===1);
   const projects=[...new Set(companies.flatMap(c=>[...c.projects]))];
+  const archiveLink=from?.[0]===kind(d,root)&&from[1]===root.id?"":link(root,"基金档案");
   const relatedPages=pages.map(n=>btn(n,"cloudGo",JSON.stringify(page===n?[page,rid,group,sub,detailMode]:[n,key]),page===n?"active":"")).join("");
   const riskLink=page==="数据穿透"?go("当前组合投后风险","投后管理",key,"组合风险"):"";
-  const header=top+panel('<div class="bar">'+heading(root.基金名称)+(sample?'<strong>独立演示数据 · 不写入业务库</strong>':link(root,"基金档案"))+'</div><div class="pills">'+relatedPages+riskLink+'</div><div class="cy-summary">'+[["直接下级基金",direct.length],["下级基金档案",new Set(children.filter(x=>!x.warning).map(x=>x.t)).size],["底层企业",companies.length],["待核对",issues.length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div>'+(sample?(cut?"当前按 "+esc(cut)+" 回溯示例持仓。":"示例包含两级子基金和同一企业的两条投资路径。"):'<div class="cy-actions">'+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample")+'</div>'));
+  const header=top+panel('<div class="bar">'+heading(root.基金名称)+(sample?'<strong>独立演示数据 · 不写入业务库</strong>':archiveLink)+'</div><div class="pills">'+relatedPages+riskLink+'</div><div class="cy-summary">'+[["直接下级基金",direct.length],["下级基金档案",new Set(children.filter(x=>!x.warning).map(x=>x.t)).size],["底层企业",companies.length],["待核对",issues.length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div>'+(sample?(cut?"当前按 "+esc(cut)+" 回溯示例持仓。":"示例包含两级子基金和同一企业的两条投资路径。"):'<div class="cy-actions">'+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample")+'</div>'));
   const check=issues.length?'<details open class="iv-check"><summary>待核对事项 · '+issues.length+'</summary>'+issues.map(x=>'<p>'+esc(x)+'</p>').join("")+'</details>':"";
   const explanation='<p class="muted">比例沿路径逐层相乘，同一企业的不同路径相加。优先采用登记权益比例，缺失时仅对基金按我方实缴 ÷ 基金实缴估算。企业按统一社会信用代码归并，缺失时按项目编号区分。未关联或重复的路径不计入合计。结果仅供核对。</p>';
   const detail=table(["投资路径","本层比例","依据","穿透比例","本层实缴 / 已投","来源"],rows.map(x=>[esc(x.names.join(" → ")),pct(x.part),esc(x.warning||(x.part===null?"缺失":x.basis)),pct(x.total)+(x.approx&&x.total!==null?"（估算）":""),fmt(x.n[x.k===child?paid:cost]),source(x.r,x.k,"查看底稿")]));
   const summary=table(["底层企业","路径数","合计权益比例","行业","来源项目"],companies.map(c=>[esc(first(c.p.企业全称,c.p.项目名称)),c.paths.length,pct(c.total)+(c.total!==null&&c.paths.some(x=>x.approx)?"（估算）":""),esc(first(c.p.清科行业)),[...c.projects].map(p=>link(p)).join(" / ")]));
   if(page==="下级基金"){
    const up=funds(d).filter(f=>current(d,f,child).some(n=>resolve(d,child,n)===root));
-   return header+panel(heading("上级基金")+(up.map(f=>link(f)).join(" / ")||"暂无已关联的上级基金"))+
+   return header+panel(heading("上级基金")+(up.map(f=>link(f)).join(" / ")||"该基金处于当前投资结构的顶层。"))+
     panel(heading("各层基金明细")+table(["层级","上级基金","下级基金","基金实缴","我方实缴","本层比例","依据","操作"],children.map(x=>[x.depth,link(x.r),x.t?link(x.t,x.t.基金名称):esc(x.n.基金名称),fmt(x.n[base]),fmt(x.n[paid]),pct(x.part),esc(x.warning||(!x.t||x.part===null?"待核对":x.basis)),sample?"演示":(x.t?go("下钻","下级基金",x.t.id):"")+source(x.r,child,"明细")]))+check);
   }
   if(page==="数据穿透"){
    const clues=d[project].filter(p=>p.出资主体&&[root.基金名称,root.基金简称].includes(p.出资主体)&&!projects.includes(p));
-   return header+panel(fundLens.view(d,root,sample,false,fundLens.modes.includes(group)?group:"投资路径",cut,detailMode==="world",detailMode))+panel(heading((cut?cut+" · ":"")+"底层企业汇总")+summary+explanation)+panel(heading("逐层计算明细")+detail)+(!cut&&clues.length?panel(heading("出资主体同名线索")+'<p>未登记为已投项目，不计入穿透。</p>'+clues.map(p=>link(p)).join(" / ")):"");
+   const actions=sample?'<strong>独立演示数据</strong>':archiveLink+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample");
+   const context='<div class="lens-links"><div class="pills">'+relatedPages+riskLink+'</div><div class="cy-actions">'+actions+'</div></div>';
+   return top+panel(context+fundLens.view(d,root,sample,false,fundLens.modes.includes(group)?group:"投资路径",cut,detailMode==="world",detailMode))+panel(heading((cut?cut+" · ":"")+"底层企业汇总")+summary+explanation)+panel(heading("逐层计算明细")+detail)+(!cut&&clues.length?panel(heading("出资主体同名线索")+'<p>未登记为已投项目，不计入穿透。</p>'+clues.map(p=>link(p)).join(" / ")):"");
   }
   const type=opts.includes(group)?group:opts[3];
   const ordered=[opts[3],...opts.slice(0,3),...opts.slice(4)];
-  const reportActions=sample?btn("返回业务档案","businessReport","","link"):link(root,"基金档案")+go("查看示例",page,"sample",type,type===quarterly.title?"2026Q3":"");
-  const reportTop=exporting?"":top+panel('<div class="bar"><strong>'+esc(root.基金名称)+'</strong><div>'+reportActions+'</div></div>'+
-   '<div class="pills">'+relatedPages+go("当前组合投后风险","投后管理",key,"组合风险")+'</div>','report-context');
-  const controls=select=>panel('<div class="bar iv"><select id="iv-type" aria-label="报告类型">'+ordered.map(t=>'<option '+(t===type?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select><div class="pills iv-type-list">'+ordered.map(t=>btn(t,"reportKind",t,t===type?"active":"")).join("")+'</div>'+select+btn("打印 / PDF","ivPrint")+btn("下载报告","ivDownload",type,"primary")+'</div>');
+  const reportActions=sample?"":archiveLink+go("查看示例",page,"sample",type,type===quarterly.title?"2026Q3":"");
+  const reportTypes=ordered.map((t,i)=>([0,4,8].includes(i)?'<small>'+({0:"基金运营",4:"投资分析",8:"综合汇报"})[i]+'</small>':"")+btn(t,"reportKind",t,t===type?"active":"")).join("");
+  const reportTop=exporting?"":'<div class="report-context"><h1>投资报告</h1>'+selector+'<div class="report-links">'+reportActions+relatedPages+go("当前组合投后风险","投后管理",key,"组合风险")+'</div></div>'+
+   '<section class="panel report-types"><div class="iv-type-list" role="group" aria-label="报告类型">'+reportTypes+'</div></section>';
+  const controls=select=>panel('<div class="bar iv"><select id="iv-type" aria-label="报告类型">'+ordered.map(t=>'<option '+(t===type?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select>'+select+'<div class="spacer"></div>'+btn("打印 / PDF","ivPrint")+btn("下载报告","ivDownload",type,"primary")+'</div>',"report-toolbar");
   if(type===quarterly.title){
    if(sample)quarterly.sampleData(d);
    return reportTop+quarterly.render({d,root,sample,projects,companies,issues,detail,summary,kind,exporting,controls});
@@ -353,7 +358,7 @@ const investor=(()=>{
   });
   const risk=projects.flatMap(p=>entries(d,p,"重大风险事项").map(n=>[link(p),esc(n.发生日期),esc(n.风险级别),esc(n.风险内容),esc(intakeCore.riskState(n))]));
   const lp=entries(d,root,"认缴/实缴信息");
-  const lpIndex=detailMode?lp.findIndex(n=>n.id&&"lp-"+n.id===detailMode):lp.length===1?0:-1;
+  const lpIndex=detailMode?lp.findIndex(n=>n.id&&"lp-"+n.id===detailMode):lp.length===1||(!sample&&typeof showingDemo!=="undefined"&&showingDemo)?0:-1;
   const recipient=lp[lpIndex];
   const lpSelect=type===opts[1]?'<label>报告对象 <select id="iv-lp"><option value="">请选择投资人</option>'+lp.map((n,i)=>'<option value="lp-'+esc(n.id)+'" '+(i===lpIndex?"selected":"")+'>'+esc(n.投资人名称)+' · '+(i+1)+'</option>').join("")+'</select></label>':"";
   if(type===opts[1]&&!recipient){
@@ -366,13 +371,13 @@ const investor=(()=>{
   const coverage=new Set(projects.filter(p=>entries(d,p,"财务情况").some(n=>!period||n.报表期间===period))).size;
   const levels=[...new Set(risk.map(row=>row[2]||"未分类"))];
   const chart=type===opts[2]?reportCharts.bars("风险记录分布",levels,levels.map(k=>risk.filter(x=>(x[2]||"未分类")===k).length),"条"):reportCharts.bars("按路径折算的企业投资成本",companies.slice().sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).slice(0,10).map(c=>c.p.企业简称||c.p.项目名称||"未命名"),companies.slice().sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).slice(0,10).map(c=>c.exposure),"万元");
-  const body=reportStudio.layout(type,'<div class="iv-doc qr"><div class="qr-cover"><small>业达投资云　/　'+(sample?"模拟数据":"内部复核")+'</small><h1>'+esc(type)+'</h1><p>'+esc(root.基金名称)+'　·　<b>'+esc(period||"全部期间")+'</b> · '+day()+'</p></div>'+
+  const body=reportStudio.layout(type,quarterly.cover(type,root,period||"全部期间",sample,"内部复核稿")+
    heading("管理摘要")+'<div class="qr-call">直接登记下级基金 '+direct.length+' 支，已关联底层企业 '+companies.length+' 家。财报覆盖 '+coverage+' / '+projects.length+' 个项目，重大风险记录 '+risk.length+' 条，关系待核对 '+issues.length+' 项。</div>'+
    '<p>按生成时的档案统计，财报筛选仅适用于企业财务数据。金额单位为万元。</p>'+chart+
    (type===opts[2]?"":operations+heading("投资组合")+summary+explanation)+heading("重大风险事项")+table(["项目","日期","级别","风险内容","状态"],risk)+(d.settings.clauses?.length?clauseBook.report(d,projects,day()):"")+heading("企业财务 · "+esc(period||"全部期间"))+table(["项目","报表期间","币种","累计营收","累计净利润","总资产","总负债"],financial)+
    (type===opts[0]?heading("附录 · 投资路径")+detail:"")+(type===opts[2]?heading("整改进度与复核")+("<p>截至 "+day()+"，按关联项目汇总已审批的手工风险、报送风险和预警交办，含已销号记录。财报期间不限制整改范围。</p>")+table(["项目","事项","责任人","期限","状态","最近处理意见"],cases):""),{root,d,projects,companies,period:period||"全部期间",filter:period})+check+'<p>数据来源为基金档案、投资关系、项目财务及风险事项。空白或缺失数据不作零值处理。</p></div>';
-  if(exporting)return '<!doctype html><html lang="zh"><meta charset="utf-8"><title>'+esc(type)+'</title><style>'+quarterly.css+'</style>'+body+'</html>';
-  return reportTop+controls(lpSelect+'<select aria-label="财报期间" id="iv-period"><option value="">全部期间</option>'+dates.map(x=>'<option '+(period===x?"selected":"")+'>'+esc(x)+'</option>').join("")+'</select>')+panel('<style>'+quarterly.css+'</style>'+reportStudio.versionTools(type)+body,"iv-paper");
+  if(exporting)return '<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(type)+'</title><style>'+quarterly.css+'</style>'+body+'</html>';
+  return reportTop+controls(lpSelect+'<select aria-label="财报期间" id="iv-period"><option value="">全部期间</option>'+dates.map(x=>'<option '+(period===x?"selected":"")+'>'+esc(x)+'</option>').join("")+'</select>')+reportStudio.versionTools(type)+panel('<style>'+quarterly.css+'</style>'+body,"iv-paper");
  }
  document.addEventListener("click",e=>{
   const b=e.target.closest('[data-a="ivDownload"],[data-a="ivPrint"]');if(!b)return;
@@ -380,5 +385,5 @@ const investor=(()=>{
   const html=screen(true);if(!html)return notice("请先选择一位投资人");
   download(new Blob([html],{type:"text/html;charset=utf-8"}),b.dataset.v+"-"+(rid==="sample"?"示例-":"")+day()+".html");
  });
- return {ownTrace,verifyOwn,entityKey,groupTrace,compare,resolve,hierarchy,pages,extra,validate,screen,trace,example};
+ return {ownTrace,verifyOwn,entityKey,groupTrace,compare,resolve,hierarchy,setBranch,pages,extra,validate,screen,trace,example};
 })();

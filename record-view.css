@@ -66,8 +66,6 @@
 .post-content .rv-tabs button{font-size:13px;padding:6px 10px;border-radius:6px;border:0}
 .post-content .rv-tabs button.active{background:#eaf1ff}
 .post-content #risk-fund{max-width:min(450px,65vw)}
-.workspace-back{margin-bottom:10px}
-.workspace-back .link{padding:2px 0}
 .post-content .rv-collect{padding:0}
 .rv-collect .rv-tabs{gap:6px}
 .rv-filter,.rv-progress{margin:16px 0;flex-wrap:wrap}

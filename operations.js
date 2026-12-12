@@ -5,7 +5,7 @@ function identity(){
 }
 function enterpriseView(){
  const tasks=db.tasks.filter(t=>t.company===externalCompany);
- $("#sidebar").innerHTML='<div class="brand"><div class="emblem">'+ico("fund")+'</div><div><strong>业达投资</strong><small>YEDA INVESTMENT</small></div>'+cmd("menu","×","collapse")+'</div><nav><div class="ng">企业工作空间</div><div class="navbtn active">'+ico("file")+'季度报送</div></nav><div class="profile"><div class="avatar">企</div><div>企业联系人<small>'+esc(externalCompany)+'</small></div>'+cmd("identity","⇄","switcher")+'</div>';
+ $("#sidebar").innerHTML='<div class="brand"><div class="emblem">'+ico("fund")+'</div><div><strong>投资管理系统</strong><small>INVESTMENT MANAGEMENT</small></div>'+cmd("menu","×","collapse")+'</div><nav><div class="ng">企业工作空间</div><div class="navbtn active">'+ico("file")+'季度报送</div></nav><div class="profile"><div class="avatar">企</div><div>企业联系人<small>'+esc(externalCompany)+'</small></div>'+cmd("identity","⇄","switcher")+'</div>';
  $("#top").innerHTML=cmd("menu",ico("menu"),"hamb")+'企业工作空间　 /　 季度报送 <div class="right"></div>'+cmd("identity","切换演示身份","btn");
  $("#main").innerHTML=title("我的报送任务",esc(externalCompany))+'<section class="panel">'+panelHead("季度经营报送",'<span class="count">'+tasks.length+' 项</span>')+table(["任务编号","报送期间","截止日期","当前状态","提交版本"],tasks.map(t=>tr([esc(t.id),esc(t.q),esc(t.due),tag(t.status),t.v?"V"+t.v:"—"],"task",t.id)))+'</section>';
 }

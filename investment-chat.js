@@ -6,14 +6,22 @@ const chatPage=()=>page==="易投AI"||page==="智能问数";
 function chatStorage(){return team?sessionStorage:localStorage}
 function conversations(){
  if(chatBook)return chatBook;
- const saved=chatStorage().getItem("equity.agent."+actor());
+ const saved=chatStorage().getItem((typeof demoData==="undefined"?"equity.agent.":demoData.storageKey("equity.agent."))+actor());
  if(saved){try{chatBook=JSON.parse(saved);if(Array.isArray(chatBook?.threads))return chatBook}catch{}}
  const legacy=team?JSON.parse(sessionStorage.getItem("team.dialogs."+actor())||"{}"):db.settings.localDialogs||{};
  chatBook={current:"",threads:Object.entries(legacy).filter(([,turns])=>Array.isArray(turns)&&turns.length).map(([name,turns])=>({id:uid(),title:name,project:"",turns:turns.map(t=>({q:t.question,a:t.answer,refs:[],context:{}}))}))};
+ if(!team&&typeof showingDemo!=="undefined"&&showingDemo&&!chatBook.threads.length){
+  for(const [i,q] of [chatPrompts[1],chatPrompts[2],chatPrompts[4]].entries()){
+   const thread={id:"demo-chat-"+i,project:"",title:q,turns:[]},result=chatLookup(q,thread);
+   thread.turns.push({q,a:result.text,refs:result.items.map(r=>r.key),sources:result.items.map(r=>({key:r.key,title:r.type+" · "+r.title})),context:result.context});
+   chatBook.threads.push(thread);
+  }
+  chatBook.current=chatBook.threads[0].id;
+ }
  return chatBook;
 }
 function saveChat(){
- try{chatStorage().setItem("equity.agent."+actor(),JSON.stringify(conversations()))}
+ try{chatStorage().setItem((typeof demoData==="undefined"?"equity.agent.":demoData.storageKey("equity.agent."))+actor(),JSON.stringify(conversations()))}
  catch{notice("当前浏览器存储空间不足，对话仅在本次页面中保留")}
 }
 function activeChat(){const b=conversations();return b.threads.find(t=>t.id===b.current)}

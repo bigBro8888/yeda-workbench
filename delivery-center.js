@@ -10,7 +10,7 @@ function baselineDownload(){
  const rows=deliveryScope.items.map(x=>{const last=db.scopeWalks.find(r=>r.id===x.id);return [x.id,x.title,x.price,x.role,x.scope,x.output,x.accept,last?.result||"待走查",last?.sample||"",last?.outcome||"",last?.owner||""]});
  const safeCell=v=>csvCell(/^[=+@\-]/.test(String(v))?"'"+v:v);
  const csv=[["编号","功能或服务","含税价（元）","归口","范围","交付物","验收用例","方案走查","样本编号","实测记录","记录人"],...rows].map(r=>r.map(safeCell).join(",")).join("\r\n");
- downloadLocal("业达基金管理系统-108万元交付与验收基线.csv","\ufeff"+csv,"text/csv;charset=utf-8");
+ downloadLocal("投资管理系统-108万元交付与验收基线.csv","\ufeff"+csv,"text/csv;charset=utf-8");
 }
 const deliveryTabs=[["blueprint","建设设计"],["scope","报价与验收"],["migration","数据迁移"],["restore","恢复演练"]];
 const milestoneDesign=[
@@ -27,12 +27,12 @@ const systems=[
  ["权限与资料","人员 → 岗位 → 基金及项目授权 → 附件版本","服务端逐请求校验对象和操作，敏感文件下载与导出记录操作者及来源审批。"]
 ];
 function deliveryPage(){
- return title("实施与验收","业达集团基金投资管理系统　/　方案讨论稿",deliveryTab==="migration"||deliveryTab==="restore"?closeActors():'<a class="btn" href="建设设计方案.html" target="_blank" rel="noopener">完整设计方案</a>'+cmd("baselineCSV",ico("out")+"导出验收基线","btn"))+
+ return title("实施与验收","投资管理系统　/　方案讨论稿",deliveryTab==="migration"||deliveryTab==="restore"?closeActors():'<a class="btn" href="建设设计方案.html" target="_blank" rel="noopener">完整设计方案</a>'+cmd("baselineCSV",ico("out")+"导出验收基线","btn"))+
  '<div class="viewtabs">'+deliveryTabs.map(([key,label])=>cmd("dTab",label,key===deliveryTab?"active":"",key)).join("")+'</div>'+
  (deliveryTab==="scope"?scopePage():deliveryTab==="migration"?migrationPage():deliveryTab==="restore"?drillPage():designPage());
 }
 function designPage(){
- return '<div class="designBanner"><div><small>项目建设范围</small><h2>基金投资管理系统</h2><span>集团本地部署 · 单集团多基金 · 人民币核算</span></div><div><small>含税方案估算</small><strong>108 <small>万元</small></strong></div></div>'+
+ return '<div class="designBanner"><div><small>项目建设范围</small><h2>投资管理系统</h2><span>集团本地部署 · 单集团多基金 · 人民币核算</span></div><div><small>含税方案估算</small><strong>108 <small>万元</small></strong></div></div>'+
  card("投资构成",'<div class="budgetBars">'+[["业务软件",84.5],["调研与验收设计",5.5],["本地实施与上线",12],["首年运维",6]].map(([a,b])=>'<div><b>'+a+'</b><span><i style="width:'+b/108*100+'%"></i></span><strong>'+b+' 万元</strong></div>').join("")+'</div>',cmd("dTab","查看 62 个分项","textbtn","scope"))+
  card("核心数据与业务控制",table(["业务域","主要数据关联","生产实现与验收要求"],systems.map(r=>tr(r.map(v=>'<span class="wrapCell">'+esc(v)+'</span>')))))+
  '<div class="dossierGrid">'+card("本地部署设计",block(kv("访问层","集团内网访问；企业填报按信息部批准的外部通道接入。")+kv("应用层","业务 API 集中执行业务状态校验、岗位授权、文件鉴权和日志记录。")+kv("数据层","业务数据库存放分录、版本和授权；附件存储保留文件版本及摘要。")+kv("运行层","一套测试环境及一套生产环境，数据库和附件按同一恢复点备份。")))+

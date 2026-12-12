@@ -3,6 +3,11 @@ const reportOffice=(()=>{
  function blocks(root){
   return Array.from(root.children).filter(x=>x.tagName!=="STYLE").map(x=>{
    const rows=Array.from(x.querySelectorAll("tr"),r=>Array.from(r.cells,c=>c.innerText.trim()));
+    if(x.classList.contains("qr-cover"))return {cover:true,title:false,rows:[],text:["small","h1","p",".qr-imprint"].map(s=>s===".qr-imprint"?Array.from(x.querySelector(s).children,v=>v.textContent).join("　·　"):x.querySelector(s)?.textContent.trim()||"").join("\n")};
+    if(x.matches(".qr-performance,.qr-grid")){
+     const text=Array.from(x.children,k=>Array.from(k.childNodes,n=>n.textContent.trim()).filter(Boolean).join("　")).join("\n");
+     return {title:false,text,rows:[]};
+    }
    if(x.dataset.series){
     const chart=JSON.parse(x.dataset.series);
     return {chart,svg:x.querySelector("svg").outerHTML,title:false,text:chart.title,rows:[]};
@@ -31,6 +36,15 @@ const reportOffice=(()=>{
   const para=(text,size=21,color="253C54",bold=false)=>new D.Paragraph({spacing:{before:80,after:100},children:[new D.TextRun({text,size,color,bold,font:"Microsoft YaHei"})]});
   for(const [idx,source] of data.entries()){
    let b=source;
+   if(!idx){
+    const [brand,name,subject,...details]=b.text.split(/\n+/);
+    const border={style:D.BorderStyle.SINGLE,color:"B3955F",size:12,space:10};
+    children.push(new D.Paragraph({border:{bottom:border},spacing:{after:360},children:[new D.TextRun({text:brand,size:20,color:"66502F",font:"Microsoft YaHei"})]}));
+    children.push(new D.Paragraph({alignment:D.AlignmentType.CENTER,spacing:{before:240,after:160},children:[new D.TextRun({text:name||brand,font:"SimSun",size:42,color:"143758",bold:true})]}));
+    if(subject)children.push(new D.Paragraph({alignment:D.AlignmentType.CENTER,spacing:{after:240},children:[new D.TextRun({text:subject,color:"234361",font:"Microsoft YaHei",size:24})]}));
+    if(details.length)children.push(para(details.join("　"),19,"526881"));
+    continue;
+   }
    if(b.chart){
     if(b.svg&&typeof Image!=="undefined"){
      try{
@@ -43,21 +57,37 @@ const reportOffice=(()=>{
     b={...b,rows:chartRows(b.chart)};
    }
    if(b.rows.length){
-    children.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:b.rows.map((row,i)=>new D.TableRow({tableHeader:i===0,children:row.map(cell=>new D.TableCell({shading:{fill:i?"FFFFFF":"E2EFF9"},children:[para(cell,18,"193853",!i)]}))}))}));
-   }else for(const t of b.text.split(/\n+/))children.push(para(t,b.title?29:idx?21:28,b.title?"096E72":"193853",b.title||!idx));
+    children.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:b.rows.map((row,i)=>new D.TableRow({cantSplit:true,tableHeader:i===0,children:row.map(cell=>new D.TableCell({margins:{top:40,bottom:40,left:80,right:80},shading:{fill:i?(i%2?"FFFFFF":"F4F7FA"):"1C4264"},children:[para(cell,row.length>=8?16:18,i?"193853":"FFFFFF",!i)]}))}))}));
+   }else for(const t of b.text.split(/\n+/)){
+    if(b.title)children.push(new D.Paragraph({keepNext:true,spacing:{before:300,after:180},border:{bottom:{color:"B5C5D4",style:D.BorderStyle.SINGLE,size:6,space:5}},children:[new D.TextRun({text:t,font:"Microsoft YaHei",bold:true,color:"163C5D",size:29})]}));
+    else children.push(new D.Paragraph({spacing:{line:354,before:70,after:90},children:[new D.TextRun({text:t,font:"Microsoft YaHei",size:21,color:"243952"})]}));
+   }
   }
-  return D.Packer.toBlob(new D.Document({sections:[{properties:{page:{margin:{top:930,bottom:930,left:900,right:900}}},children}]}));
+  const label=data[0].text.split("\n")[0];
+  const footer=new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.RIGHT,children:[new D.TextRun({children:[label,"　　　",D.PageNumber.CURRENT," / ",D.PageNumber.TOTAL_PAGES],color:"667789",font:"Microsoft YaHei",size:17})]})]});
+  return D.Packer.toBlob(new D.Document({creator:systemName,sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1040,bottom:1160,left:1050,right:1050}}},footers:{default:footer},children}]}));
  }
  async function ppt(data){
-  const p=new PptxGenJS();p.layout="LAYOUT_WIDE";p.author="业达投资云";
+  const p=new PptxGenJS();p.layout="LAYOUT_WIDE";p.author=systemName;
   const fontFace="Microsoft YaHei",cover=p.addSlide();cover.background={color:"122E4B"};
   const text=(slide,t,x,y,w,h,size,color,bold=false)=>slide.addText(t,{x,y,w,h,fontFace,fontSize:size,color,bold,margin:0.06,fit:"shrink",breakLine:false});
-  text(cover,data[0].text,0.9,1.1,11.6,4.9,30,"FFFFFF",true);
+  const [brand,title,fund,...details]=data[0].text.split(/\n+/);
+  const rule=(slide,x,y,w,h,color)=>slide.addShape("rect",{x,y,w,h,fill:{color},line:{transparency:100}});
+  rule(cover,.85,1.4,11.5,.018,"54708A");
+  rule(cover,.85,1.37,1.45,.06,"D5B575");
+  text(cover,brand,.8,.64,11.7,.5,15,"E9D2A4");
+  text(cover,title||brand,.78,2.05,11.8,1.1,40,"FFFFFF",true);
+  text(cover,fund||"",.8,3.4,11.7,.7,22,"E0ECF6");
+  text(cover,details.join("　"),.8,5.92,11.7,.55,14,"D5E0EC");
+  rule(cover,0,7.4,13.34,.1,"C4A166");
   let section="经营分析",slide,y=10,count=1;
   function next(){
-   slide=p.addSlide();y=1.35;slide.background={color:"F7FAFD"};
+   slide=p.addSlide();y=1.35;slide.background={color:"FFFFFF"};
+   rule(slide,.68,1.13,11.96,.015,"B9C9D9");
+   rule(slide,.68,1.11,.9,.06,"B49560");
    text(slide,section,.65,.3,12,.74,26,"153A5A",true);
-   text(slide,"业达投资云   /   "+data[0].text.split("\n")[0]+"                                       "+(++count),.7,7,12,.30,10,"58708A");
+   text(slide,brand,.65,7,10.8,.3,10,"58708A");
+   text(slide,String(++count),12.1,7,.6,.3,10,"58708A");
   }
   for(let b of data.slice(1)){
    if(b.chart){
@@ -66,7 +96,7 @@ const reportOffice=(()=>{
      next();
      slide.addChart(c.kind==="line"?p.ChartType.line:p.ChartType.bar,c.series.map(s=>({name:s.name,labels:c.labels,values:s.values})),{
       x:.74,y:1.28,w:11.8,h:5.4,barDir:"bar",barGrouping:"clustered",showTitle:true,title:c.title+" · "+c.unit,titleFontFace:fontFace,titleFontSize:18,
-      catAxisLabelFontFace:fontFace,catAxisLabelFontSize:12,valAxisLabelFontSize:11,showLegend:c.series.length>1,legendPos:"b",chartColors:["1767B5","0A9687"],showValue:true,dataLabelPosition:c.kind==="line"?"t":"outEnd",dataLabelFormatCode:"#,##0.##",lineSize:3,lineDataSymbol:"circle"
+      catAxisLabelFontFace:fontFace,catAxisLabelFontSize:12,valAxisLabelFontSize:11,showLegend:c.series.length>1,legendPos:"b",chartColors:["204E79","AC7A36"],showValue:true,dataLabelPosition:c.kind==="line"?"t":"outEnd",dataLabelFormatCode:"#,##0.##",lineSize:3,lineDataSymbol:"circle"
      });y=10;continue;
     }
     b={...b,rows:chartRows(c)};
@@ -79,7 +109,7 @@ const reportOffice=(()=>{
      if(y+h>6.85)next();
      batch.forEach((row,r)=>row.forEach((cell,j)=>{
       const width=11.95/head.length;
-      slide.addText(cell,{x:.68+j*width,y:y+r*.63,w:width-.015,h:.61,margin:.07,fontFace,fontSize:13,fit:"shrink",bold:r===0,color:r?"213C55":"FFFFFF",fill:{color:r?(r%2?"EAF1F8":"FFFFFF"):"156B78"}});
+      slide.addText(cell,{x:.68+j*width,y:y+r*.63,w:width-.015,h:.61,margin:.07,fontFace,fontSize:13,fit:"shrink",bold:r===0,color:r?"213C55":"FFFFFF",fill:{color:r?(r%2?"EAF1F8":"FFFFFF"):"1C4264"}});
      }));
      y+=h+.18;
     }
@@ -97,7 +127,8 @@ const reportOffice=(()=>{
   if(isWord&&!window.docx)await loader("docx-8.5.0");
   if(!isWord&&typeof PptxGenJS==="undefined")await loader("pptxgenjs-3.12.0");
   const output=await (isWord?word(data):ppt(data));
-  download(output,root.querySelector("h1").textContent+"-"+root.querySelector(".qr-cover b").textContent+(isWord?".docx":".pptx"));
+  const label=[root.querySelector("h1").textContent,root.querySelector(".qr-cover p").textContent,root.querySelector(".qr-cover b").textContent].join("-");
+  download(output,label.replace(/[\\/:*?"<>|]/g,"_").slice(0,128)+(isWord?".docx":".pptx"));
  }
  return {exportFile,word,ppt};
 })();

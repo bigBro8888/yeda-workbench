@@ -21,34 +21,104 @@ const quarterly=(()=>{
   }
   p.重大风险事项.push({发生日期:"2026-09-18",风险级别:"中",风险内容:"原材料成本上升，需核对毛利率变化及主要订单报价。",状态:"跟进中"});
  }
+ function cover(name,root,period,sample,status){
+  const demo=sample||typeof showingDemo!=="undefined"&&showingDemo;
+  const mark=demo?"模拟数据 · 非真实业绩":status;
+  return '<div class="iv-doc qr"><div class="qr-cover"><small>'+esc(systemName)+' <span>'+esc(mark)+'</span></small>'+
+   '<h1>'+esc(name)+'</h1><p>'+esc(root.基金名称)+'</p>'+
+   '<div class="qr-imprint"><b>'+esc(period===day()?"截至 "+period:period)+'</b>'+(period===day()?"":'<span>编制日期　'+day()+'</span>')+'<span>金额单位　人民币万元，另注除外</span></div></div>';
+ }
  const css=reportCharts.css+`
- .qr{font:14px/1.65 "Microsoft YaHei",sans-serif;color:#192f48;max-width:1080px;margin:auto}
- .qr .qr-cover{background:#112e4e;color:white;padding:28px 32px;border-radius:10px;border-left:6px solid #2bbaa8;print-color-adjust:exact}
- .qr .qr-cover small,.qr .qr-cover p{color:#bbd9ed;margin:0;letter-spacing:.6px}
- .qr .qr-cover h1{font-size:28px;margin:12px 0 4px;color:white}
- .qr .qr-cover b{color:#75ead4}
- .qr .qr-call{background:#edf6fa;border-left:3px solid #278776;padding:13px 18px;margin:16px 0;color:#204b60}
- .qr h2{margin:24px 0 12px;color:#163a60;font-size:17px;break-after:avoid}
- .qr .qr-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
- .qr .qr-kpi{border:1px solid #dde6ef;border-radius:8px;padding:12px 16px;color:#607084;break-inside:avoid}
- .qr .qr-kpi b{display:block;font-size:23px;color:#132f52}
- .qr .qr-kpi small{font-size:12px}
- .qr .qr-row{display:grid;grid-template-columns:86px 1fr 72px;align-items:center;gap:10px;margin:9px 0;font-size:13px}
- .qr .qr-track{background:#ebf1f6;border-radius:3px}
- .qr .qr-row i{display:block;height:12px;background:#6891e5;border-radius:3px;print-color-adjust:exact}
- .qr .qr-row:last-child i{background:#139888}
- .qr .qr-row b{text-align:right}
- .qr .qr-chart{padding:12px 16px;border:1px solid #dfe7ef;border-radius:8px;break-inside:avoid}
- .qr .qr-chart p{margin:0 0 9px}
- .qr .qr-chart,.qr .qr-cover,.qr .qr-call{break-inside:avoid}
- .qr .qr-note{color:#65778c;font-size:12px}
- .qr .tablewrap{overflow:auto;margin:10px 0}
- .qr table{border-collapse:collapse;width:100%;font-size:13px}
- .qr td,.qr th{border:1px solid #dde6ef;padding:9px;text-align:left}
- .qr th{background:#eff4f8}.qr tr{break-inside:avoid}
- .qr .qr-foot{padding:14px 0;color:#5d7084;border-top:1px solid #dce4eb}
- @media(max-width:670px){.qr .qr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.qr .qr-cover{padding:15px}.qr .qr-cover h1{font-size:21px}.qr .qr-kpi{padding:8px}.qr .qr-kpi b{font-size:18px}.qr .qr-chart{padding:8px}.qr .qr-row{grid-template-columns:74px 1fr 52px;gap:4px}.qr table{min-width:470px}}
- @media print{.qr .tablewrap{overflow:visible}.qr table{min-width:0;table-layout:fixed}.qr td,.qr th{overflow-wrap:anywhere;padding:5px;font-size:10px}.qr .qr-grid{grid-template-columns:repeat(3,1fr)}}
+ .qr{font:14px/1.85 "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:#21364e;max-width:1000px;margin:auto;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ .qr *{box-sizing:border-box}
+ .qr .qr-cover{isolation:isolate;position:relative;overflow:hidden;padding:23px 34px 21px;color:white;background:#112e4e;border-bottom:4px solid #b69a64;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .qr .qr-cover:before,.qr .qr-cover:after{content:"";position:absolute;inset:0 0 0 auto;width:45%;z-index:-1;pointer-events:none}
+ .qr .qr-cover:before{background:repeating-linear-gradient(90deg,#e3c79355 0 .8px,transparent 1px 8px),linear-gradient(120deg,transparent,#c4a66d1f);clip-path:polygon(35% 100%,35% 55%,70% 12%,70% 100%)}
+ .qr .qr-cover:after{background:repeating-linear-gradient(90deg,#bdd7f43b 0 .8px,transparent 1px 7px),linear-gradient(70deg,transparent,#74acd737);clip-path:polygon(0 100%,0 85%,30% 48%,53% 72%,70% 50%,70% 12%,100% 39%,100% 100%)}
+ .qr .qr-cover small,.qr .qr-imprint{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;line-height:1.5;font-weight:500;color:#d4e2ed}
+ .qr .qr-cover small{color:#efdbb3;letter-spacing:2px;font-size:13px;justify-content:space-between}
+ .qr .qr-cover small span{letter-spacing:1px;font-size:12px;background:#172d44b8;color:#f0dfbf;padding:3px 9px;border:1px solid #ddc18d80}
+ .qr .qr-cover h1{font:700 34px/1.4 "STSong","SimSun","Songti SC",serif;letter-spacing:.09em;margin:21px 0 4px;color:white}
+ .qr .qr-cover p{color:#edf3fa;font-size:15px;letter-spacing:.7px;margin:0;line-height:1.8}
+ .qr .qr-imprint{margin-top:22px;border-top:1px solid #f0dab660;padding-top:12px;position:relative;gap:9px 22px}
+ .qr .qr-imprint:before{content:"";position:absolute;top:-2px;left:0;width:50px;height:3px;background:#d4b77e}
+ .qr .qr-cover b{color:#f0d39a;font-size:13px;letter-spacing:.5px}
+ .qr .qr-imprint span:last-child{margin-left:auto}
+ .qr h2{padding:0 0 8px;border:0;border-bottom:1px solid #bac8d5;color:#13375c;position:relative;letter-spacing:.6px;margin:27px 0 12px;font-size:19px;line-height:1.6;break-after:avoid;scroll-margin-top:80px}
+ .qr h2:after{content:"";position:absolute;height:2px;bottom:-1px;left:0;width:40px;background:#a58650}
+ .qr h3{color:#284866;font-size:15px;letter-spacing:.4px;margin:18px 0 6px;break-after:avoid}
+ .qr p{margin:10px 0;color:#3b4f65;orphans:2;widows:2}
+ .qr .qr-performance{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));break-inside:avoid;margin:18px 0;gap:18px}
+ .qr .qr-performance>div{min-width:0;color:#39536a;font-size:13px}
+ .qr .qr-performance b{font:600 24px/1.4 Cambria,serif;color:#143a5e;display:block}
+ .qr .qr-performance i{display:block;position:relative;height:6px;background:#e5eaf0;margin:8px 0}
+ .qr .qr-performance i:before{content:"";display:block;width:var(--progress);height:100%;background:#29537b}
+ .qr .qr-performance div:last-child i:before{background:#a98952}
+ .qr .qr-performance small{color:#566b7f;font-size:12px}
+ .qr .qr-call+.qr-call{margin-top:-14px;padding-top:0}
+ .qr .qr-call{background:#f4f7fa;padding:14px 19px;margin:14px 0;color:#223d58;border-left:3px solid #355c82;line-height:1.95;break-inside:avoid;text-align:justify}
+ .qr .qr-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:20px 0;border-block:1px solid #c6d2dd;break-inside:avoid}
+ .qr .qr-kpi{padding:13px 16px;color:#50657b;font-size:13px;break-inside:avoid}
+ .qr .qr-kpi:nth-child(n+4){border-top:1px solid #e1e7ed}
+ .qr .qr-kpi:not(:nth-child(3n+1)){border-left:1px solid #e1e7ed}
+ .qr .qr-kpi b{display:block;color:#12375b;font:650 23px/1.6 "Cambria","Songti SC","SimSun",serif}
+ .qr .qr-kpi small{font-size:12px;color:#5f7081}
+ .qr .qr-cover,.qr .qr-chart{break-inside:avoid}
+ .qr .qr-note{color:#566b7f;font-size:12px;line-height:1.8}
+ .qr .qr-figure{padding:10px 0;margin:16px auto 22px;max-width:820px;border-bottom:1px solid #d5dfe9}
+ .qr .tablewrap{overflow:auto;margin:13px 0 20px;border:0;border-radius:0;box-shadow:none}
+ .qr table{border-collapse:collapse;border-block:1px solid #8ca2b8;width:100%;font-size:13px;line-height:1.6}
+ .qr .tablewrap :is(th,td){border:0;border-bottom:1px solid #dbe2e9;padding:10px 11px;color:#273e55;text-align:left;white-space:normal;vertical-align:middle;font-size:13px;min-width:0;overflow-wrap:anywhere}
+ .qr .tablewrap th{background:#e8eef5;color:#173d60;font-weight:650;border-bottom:1px solid #acbfd1}
+ .qr tr{break-inside:avoid}
+ .qr tbody tr:nth-child(even) td{background:#f7f9fb}
+ .qr tr:last-child td{border-bottom:1px solid #b4c5d5}
+ .qr .qr-foot{padding:14px 0;color:#52677c;border-top:1px solid #acbcca;margin-top:28px;font-size:12px;break-inside:avoid}
+ @media screen{
+ .qr .tablewrap :is(th,td){min-width:77px}
+ .qr .tablewrap :is(th,td):first-child{min-width:108px}
+ .qr .tablewrap td button{white-space:normal;overflow-wrap:anywhere}
+ body>.qr{margin:30px auto;padding:30px 36px;background:white;border:1px solid #dce4ed;box-shadow:0 8px 34px #0c274910}
+ body:has(>.qr){background:#edf1f6}
+ }
+ @media screen and (max-width:740px){
+ body>.qr{padding:10px;margin:0;border:0}
+ .qr .qr-performance{grid-template-columns:1fr}
+ .qr .qr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .qr .qr-grid .qr-kpi{border:0;padding:9px 6px}
+ .qr .qr-kpi b{font-size:18px}
+ .qr .qr-cover{padding:17px}
+ .qr .qr-cover small{gap:7px;letter-spacing:1px;font-size:12px}
+ .qr .qr-cover small span{font-size:10px}
+ .qr .qr-cover h1{font-size:25px}
+ .qr .qr-cover p{font-size:13px}
+ .qr .qr-imprint{gap:5px 10px;font-size:11px}
+ .qr .qr-imprint span:last-child{margin-left:0}
+ .qr .qr-call{padding:10px 13px}
+ .qr table{min-width:440px}
+ }
+ @media print{
+ @page {size:A4;margin:18mm 15mm 19mm;@bottom-center{content:counter(page)"　/　"counter(pages);color:#617386;font:9pt "Cambria",serif}}
+ body:has(>.qr){width:auto!important;margin:0!important;background:white}
+ .qr{max-width:none;font-size:10.5pt;line-height:1.75;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .qr .qr-cover{padding:17pt 21pt 15pt}
+ .qr h2{font-size:14pt;margin:16pt 0 8pt}
+ .qr .qr-imprint{font-size:8pt}
+ .qr .qr-grid{margin:10pt 0}
+ .qr .qr-grid .qr-kpi{padding:7pt 10pt;font-size:9pt}
+ .qr .qr-kpi b{font-size:15pt}
+ .qr .qr-kpi small{font-size:8pt}
+ .qr .qr-call{padding:7pt 11pt}
+ .qr .tablewrap{overflow:visible;margin:8pt 0}
+ .qr .tablewrap table{min-width:0;table-layout:fixed}
+ .qr .tablewrap :is(td,th,button){overflow-wrap:anywhere;white-space:normal;min-width:0;padding:4pt;font-size:8pt}
+ .qr .tablewrap tr:has(th:nth-child(9)) th,.qr .tablewrap tr:has(td:nth-child(9)) td{padding:3pt;font-size:7pt}
+ .qr thead{display:table-header-group}
+ .qr .tablewrap:has(tr):not(:has(tr:nth-child(7))){break-inside:avoid}
+ .qr .qr-figure{padding:0;margin:10pt auto;max-width:100%;overflow:visible}
+ .qr .qr-figure svg{min-width:0;max-height:175mm}
+ .qr .link{color:inherit;border:0;background:transparent;padding:0;font-size:inherit}
+ }
  `;
  const units=i=>i<2?" 万元":i===5?" 倍":"%";
  const precise=v=>amount(v)==null?"—":Number(v).toLocaleString("zh-CN",{maximumFractionDigits:6});
@@ -106,8 +176,7 @@ const quarterly=(()=>{
    const flow=d.notes[root.id].现金流[Number(v)];
    const x=cashAudit.reconcile(d,root.id).rows.find(x=>!x.orphan&&x.r===flow);
    if(!x)return notice("流水已变化，请重新核对");
-   cashAudit.inspect(x);
-   $("#dialogForm footer").insertAdjacentHTML("afterbegin",btn("返回指标核对","qr-trace",context.key,"link"));
+   cashAudit.inspect(x,btn("返回指标核对","qr-trace",context.key,"link"));
    return;
   }
   const [q,i]=v.split("/").map(Number);
@@ -204,15 +273,17 @@ const quarterly=(()=>{
    if(!comparable.length)return label+"缺少可比的业绩数据。";
    return comparable.slice(0,2).map(i=>{
     const k=keys[i],v=diff(cur[k],base[k]);
-    return labels[i]+label+(v===0?"持平":"变化 "+delta(i,v));
+    return labels[i]+" "+label+(v===0?"持平":(v>0?"上升 ":"下降 ")+delta(i,Math.abs(v)).replace(/^\+/,""));
    }).join("，")+"。";
   }).join("");
   const basis=src(root,"运营管理","基金业绩","基金业绩底稿");
-  let body='<div class="iv-doc qr"><div class="qr-cover"><small>业达投资云　/　'+(sample?"独立模拟数据 · 非真实业绩":"内部分析草稿")+'</small><h1>'+esc(root.基金名称)+'</h1><p><b>'+qname(q)+'</b>　基金经营季报　·　生成于 '+day()+'</p></div>'+
-   '<h2>01　经营摘要</h2><div class="qr-call">'+memo+'本季新增风险记录 '+risks.length+' 条。季末关联项目中，'+fin.length+' / '+projects.length+' 个项目具备唯一季报。'+(signals[0]||"")+'</div><div class="qr-grid">'+kpis+'</div>'+
+  const headline=selected.includes(0)&&amount(cur[keys[0]])!=null?"截至 "+review.cut+"，基金累计投资成本为 "+measured(cur[keys[0]],0)+"。":"";
+  const coverage=projects.length?"季末关联 "+projects.length+" 个项目，其中 "+fin.length+" 个项目的季报已纳入分析"+(projects.length>fin.length?"，另有 "+(projects.length-fin.length)+" 个项目需核对报送情况":"")+"。":"尚无可核对的关联项目。";
+  let body=cover("基金经营季报",root,qname(q),sample,"内部分析草稿")+
+   '<h2>01　经营摘要</h2><div class="qr-call">'+headline+memo+coverage+"本季新增风险记录 "+risks.length+" 条。"+(signals[0]||"")+'</div><div class="qr-grid">'+kpis+'</div>'+
    '<h2>02　业绩变化与核对</h2>'+chart+'<p>'+basis+'　·　以下为业绩表登记值，流水复算结果单独列示。</p>'+table(["报告期",...selected.map(j=>labels[j])],history.map((r,i)=>[ticks[i],...selected.map(j=>metric(r,j,q-span+1+i))]))+
    '<p class="qr-note">累计回款与向投资人分配的金额分开核算。缺少逐笔估值、费用和现金流勾稽时，不将业绩变化归因于某家企业。</p>'+
-   fundReturns.html(d,root,q,index,src,cur)+attribution+fundReturns.positionHtml(d,root,fundReturns.end(q-1),review.cut,src)+'<h2>03　企业经营与风险</h2><p>季末关联项目中有 '+fin.length+' / '+projects.length+' 个项目具备唯一的本季财报。金额单位为万元，按原币展示。</p>'+table(["企业","币种","累计营收","同比","累计净利润","同比"],fin)+signals.slice(1).map(s=>'<p>'+s+'</p>').join("")+
+   fundReturns.html(d,root,q,index,src,cur)+attribution+fundReturns.positionHtml(d,root,fundReturns.end(q-1),review.cut,src)+'<h2>03　企业经营与风险</h2><p>季末关联项目中有 '+fin.length+' / '+projects.length+' 个项目的本季财报符合统计口径。金额单位为万元，按原币展示。</p>'+table(["企业","币种","累计营收","同比","累计净利润","同比"],fin)+signals.slice(1).map(s=>'<p>'+s+'</p>').join("")+
    '<p class="qr-note">同比采用上年同季累计值。缺报、币种不一致、上年基数非正或版本不唯一时不计算。风险按发生日期筛选，处置状态为当前记录。</p>'+table(["企业","发生日期","级别","风险内容","当前状态"],risks)+(q<now.getFullYear()*4+Math.floor(now.getMonth()/3)?revenueWatch(d,projects,q):"")+
    '<h2>04　当前持有关系与投资底稿</h2><p class="qr-note">截至 '+review.cut+'，按持有期登记筛选，未填生效日期的关系列入复核清单。折算金额为上级累计权益乘本层已投或实缴金额，各层不可直接累加。名称、行业取当前档案。</p>'+concentrate+summary+detail+
    '<h2>05　复核清单</h2>'+[...new Set([...notes,...review.issues,...(review.gap!=null&&Math.abs(review.gap)>0.00005?["未解释损益差额 "+review.gap.toFixed(4)+" 万元，请核对归因明细。"]:[]),...(review.parts.some(([,v])=>v==null)?["存在未填报的损益因素，不能视为零。"]:[]),...issues.map(x=>"投资关系待核对 · "+x),...(!Object.keys(cur).length?["缺少唯一的当季基金业绩底稿，请补齐或核对。"]:[]),"签发前核对季末持仓、估值依据、费用与分配流水。"])].map(x=>'<p>□　'+esc(x)+'</p>').join("")+'<div class="qr-foot">内部复核使用　·　'+qname(q)+'　/　'+esc(root.基金名称)+'</div></div>';
@@ -279,5 +350,5 @@ const quarterly=(()=>{
   if(exporting)return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(root.基金名称)+" · "+qname(q)+'</title><style>body{margin:4% auto;width:94%}'+css+'</style>'+body+'</html>';
   return controls(options)+reportStudio.tools()+panel('<style>'+css+'</style>'+body,"iv-paper");
  }
- return {render,title,index,sampleData,css,audit,revenueWatch};
+ return {render,title,index,sampleData,css,audit,revenueWatch,cover};
 })();

@@ -126,7 +126,7 @@ const intakeDesk=(()=>{
  function cases(){
   return intakeCore.riskDetails(db,day());
  }
- function portfolio(){
+ function portfolio(from){
   const limited=scopedReader(),sample=rid==="sample"&&!limited;
   const data=sample?investor.example(true):db;
   const kinds=["自管基金","参股基金"];
@@ -148,8 +148,8 @@ const intakeDesk=(()=>{
    }
   }
   const fundKind=data.自管基金.includes(root)?"自管基金":"参股基金";
-  const actions=go("查看持有路径","数据穿透",rid)+(sample?"":go("返回基金档案",fundKind,rid))+(limited?"":go("投后风险报告","投资报告",rid,"投后风险报告"));
-  const scope=panel('<div class="bar"><strong>'+day()+(limited?' · 授权范围可见 ':' · 当前持仓覆盖 ')+companies.length+' 家底层企业、'+projects.size+' 个项目档案</strong><div>'+actions+'</div></div>'+
+  const actions=go("查看持有路径","数据穿透",rid)+(sample||from?.[0]===fundKind&&from[1]===rid?"":go("基金档案",fundKind,rid))+(limited?"":go("投后风险报告","投资报告",rid,"投后风险报告"));
+  const scope=panel('<div class="bar risk-links"><strong>'+day()+(limited?' · 授权范围可见 ':' · 当前持仓覆盖 ')+companies.length+' 家底层企业、'+projects.size+' 个项目档案</strong><div>'+actions+'</div></div>'+
    (projects.size?'<p class="fl-note">同一项目经多条路径持有时，每条风险事项只计一次。</p>':"")+
    (issues.length?'<details class="fl-warn"><summary>持有路径待核对 · '+issues.length+'</summary>'+issues.map(s=>'<p>'+esc(s)+'</p>').join("")+'</details>':""));
   if(!projects.size)return heading+scope+panel('<p>当前可见的投资关系尚未关联到在投项目。</p>'+

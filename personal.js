@@ -1,8 +1,10 @@
 "use strict";
 const personal=(()=>{
  const kinds=["自管基金","参股基金","直投项目管理"];
- const key=name=>"yeda.personal."+JSON.stringify([!!team,actor(),name]);
- const read=name=>{try{const data=JSON.parse(localStorage.getItem(key(name)));return Array.isArray(data)?data:[]}catch{return []}};
+ const key=name=>(typeof demoData==="undefined"?"yeda.personal.":demoData.storageKey("yeda.personal."))+JSON.stringify([!!team,actor(),name]);
+ const read=name=>{try{const value=localStorage.getItem(key(name));
+  if(value===null&&typeof showingDemo!=="undefined"&&showingDemo&&["stars","recent"].includes(name))return [["自管基金","自管基金0"],["直投项目管理","P0"],["参股基金","参股基金0"]];
+  const data=JSON.parse(value);return Array.isArray(data)?data:[]}catch{return []}};
  const write=(name,items)=>localStorage.setItem(key(name),JSON.stringify(items));
  const equal=(a,b)=>a[0]===b[0]&&a[1]===b[1];
  const current=()=>[page,rid];
@@ -35,7 +37,8 @@ const personal=(()=>{
   const reviews=(db.settings.fundraising||[]).flatMap(x=>(x.changes||[]).filter(c=>c.status==="待复核"&&(!team||(["审批人","管理员"].includes(team.user.role)&&c.by!==actor()))).map(c=>["待复核","认缴变更",esc(x.name+" · "+c.kind),jump("复核","募资管理",x.fund,"复核")]));
   const rows=[...clauseDesk.inbox(),...resolutionDesk.inbox(),...diligenceDesk.inbox(),...reviews,...(db.settings.fundraising||[]).filter(x=>x.owner===actor()&&x.stage<4).map(x=>[x.due,"募资跟进",esc(x.name+" · "+fundraising.stages[x.stage]),jump("跟进","募资管理",x.fund,"本人")]),...myRisks().map(x=>[x.due||"待分派","风险整改",esc(x.name+" · "+x.status+" · "+x.text),btn("处置","inbox-resolve",x.id,"link")]),...mine.map(x=>[x.due,"跟进",jump(x.text,x.kind,x.target),action("处理","resolve",x.id)]),...tasks.map(t=>[t.due,"季度报送",esc([t.name,t.period,t.status,intakeCore.alertFor(t,day())].filter(Boolean).join(" · ")),jump("查看","投后管理","","报送任务",t.status)])].sort((a,b)=>a[0].localeCompare(b[0]));
   const alerts=riskMonitor.signals(db,day());
-  return (alerts.length?panel('<div class="bar"><h3>在管项目监测 · '+alerts.length+' 条线索</h3>'+jump("核对并交办 →","投后管理","","风险监测")+'</div><p>'+esc([...new Set(alerts.map(x=>x.type))].map(k=>k+" "+alerts.filter(x=>x.type===k).length).join("　·　"))+'</p>'):"")+(favorites.length?panel('<div class="bar"><h3>我的收藏</h3>'+action("管理","library")+'</div><div class="desk-links">'+favorites.slice(0,8).map(p=>jump(title(find(p)),...p)).join("")+'</div>'):"")+(rows.length?panel('<div class="bar"><h3>我负责的事项 · '+rows.length+'</h3>'+action("下载日历","calendar")+'</div>'+table(["截止日","类型","事项","操作"],rows.map(([d,...rest])=>[(d<day()?"逾期 · ":"")+esc(d),...rest]))):"");
+  const workRow=([d,...rest])=>[(d<day()?"逾期 · ":"")+esc(d),...rest];
+  return (alerts.length?panel('<div class="bar"><h3>在管项目监测 · '+alerts.length+' 条线索</h3>'+jump("核对并交办 →","投后管理","","风险监测")+'</div><p>'+esc([...new Set(alerts.map(x=>x.type))].map(k=>k+" "+alerts.filter(x=>x.type===k).length).join("　·　"))+'</p>',"monitor-line"):"")+(favorites.length?panel('<div class="bar"><h3>我的收藏</h3>'+action("管理","library")+'</div><div class="desk-links">'+favorites.slice(0,8).map(p=>jump(title(find(p)),...p)).join("")+'</div>'):"")+(rows.length?panel('<div class="bar"><h3>我负责的事项 · '+rows.length+'</h3>'+action("下载日历","calendar")+'</div>'+table(["截止日","类型","事项","操作"],rows.slice(0,5).map(workRow))+(rows.length>5?'<details class="more-work"><summary>查看其余 '+(rows.length-5)+' 项</summary>'+table(["截止日","类型","事项","操作"],rows.slice(5).map(workRow))+'</details>':"")):"");
  }
  function calendar(){
   const safe=s=>String(s).replace(/\\/g,"\\\\").replace(/\r?\n/g,"\\n").replace(/[,;]/g,"\\$&");
@@ -48,9 +51,9 @@ const personal=(()=>{
   for(const t of db.settings.intake||[])if(!["已完成","已取消","整改中"].includes(t.status)&&(t.manager===actor()||(t.status==="待审核"&&["管理员","审批人"].includes(team?.user.role))))items.push([t.id,t.due,t.name+" · "+t.period+" 报送"]);
   if(!items.length)throw Error("暂无可导出的事项");
   const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
-  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Yeda//Investment//ZH",...items.flatMap(([id,d,t])=>["BEGIN:VEVENT","UID:"+safe(id)+"@yeda.local","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+d.replaceAll("-",""),"SUMMARY:"+safe(t),"END:VEVENT"]),"END:VCALENDAR"];
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Investment Management System//Calendar//ZH",...items.flatMap(([id,d,t])=>["BEGIN:VEVENT","UID:"+safe(id)+"@yeda.local","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+d.replaceAll("-",""),"SUMMARY:"+safe(t),"END:VEVENT"]),"END:VCALENDAR"];
   const folded=lines.map(line=>{let out="",count=0;for(const ch of line){const n=new TextEncoder().encode(ch).length;if(count+n>74){out+="\r\n ";count=1}out+=ch;count+=n}return out}).join("\r\n");
-  download(new Blob([folded+"\r\n"],{type:"text/calendar;charset=utf-8"}),"业达工作日历.ics");
+  download(new Blob([folded+"\r\n"],{type:"text/calendar;charset=utf-8"}),systemName+"-工作日历.ics");
  }
  function search(term){
   if(!term)return "";

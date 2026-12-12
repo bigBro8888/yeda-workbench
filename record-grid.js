@@ -3,7 +3,7 @@ const recordGrid=(()=>{
  const keys=()=>[...new Set(fund()?fundFields:[...fields.直投项目管理.split(" "),...enterpriseFields]),...customFields.defs(db,page).map(f=>f.key)];
  const name=k=>customFields.label(k);
  const defaults=()=>fund()?["基金名称","基金状态","基金经理","基金类型","基金认缴规模","基金实缴规模","已投资金额"]:["项目名称","企业全称","项目状态","出资主体","项目经理","拟投资金额"];
- const storageKey=()=>"yeda.grid."+JSON.stringify([!!team,actor(),page]);
+ const storageKey=()=>(typeof demoData==="undefined"?"yeda.grid.":demoData.storageKey("yeda.grid."))+JSON.stringify([!!team,actor(),page]);
  const action=(t,k,v="",cls="link")=>btn(t,"grid-"+k,v,cls);
  function normalize(raw={}){
   const allowed=keys(),fixed=defaults()[0];

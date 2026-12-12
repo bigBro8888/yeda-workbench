@@ -30,7 +30,7 @@ const reportDrafts=(()=>{
  async function connect({fund,kind,quarter,subject}){
   if(kind==="LP 运营报告")throw Error("该报告不开放个人草稿");
   if(team&&(fund==="sample"||!["管理员","经办人","财务"].includes(team.user.role)))return null;
-  const account=actor(),scope=[fund,kind,quarter,subject],key="yeda.privateNote.v1."+JSON.stringify([account,...scope]);
+  const account=actor(),scope=[fund,kind,quarter,subject],key=(typeof demoData==="undefined"?"yeda.privateNote.v1.":demoData.storageKey("yeda.privateNote.v1."))+JSON.stringify([account,...scope]);
   const local=()=>JSON.parse(localStorage.getItem(key)||'{"version":0,"draft":null}');
   const saved=team?await teamRequest("report-draft",{account,scope,action:"read"}):local();
   let version=saved.version;

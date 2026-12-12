@@ -18,12 +18,12 @@ const readerAdmin=(()=>{
   });
   modal("范围只读 · "+user,'<p>仅展示获授权档案的名称和勾选信息。没有授权时，业务范围为空。</p>'+
    (list.length?table(["类别","档案","字段","附件","报告","操作"],list):'<p>尚未授权任何档案。</p>')+
-   '<div class="bar">'+act("新增档案授权","edit","","primary")+act("返回成员","members")+(list.length?act("撤销全部","clear"):"")+'</div>');
+   '<div class="bar">'+act("新增档案授权","edit","","primary")+(list.length?act("撤销全部","clear"):"")+'</div>',false,act("返回成员","members"));
  }
  function edit(idx){
   if(!objects.length)throw Error("请先录入基金或项目");
   selected=idx===""?0:Number(idx);
-  modal("配置访问范围 · "+account,'<div class="in-fields"><label>查找档案<input id="scope-search" placeholder="输入基金或项目名称"></label><label>授权档案<select id="scope-target"></select></label></div><div id="scope-fields"></div><div class="bar">'+act("返回授权清单","back")+act("保存当前档案授权","save","","primary")+'</div>');
+  modal("配置访问范围 · "+account,'<div class="in-fields"><label>查找档案<input id="scope-search" placeholder="输入基金或项目名称"></label><label>授权档案<select id="scope-target"></select></label></div><div id="scope-fields"></div><div class="bar">'+act("保存当前档案授权","save","","primary")+'</div>',false,act("返回授权清单","back"));
   const select=$("#scope-target");
   function choices(){
    const q=$("#scope-search").value.trim().toLowerCase();

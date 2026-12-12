@@ -7,7 +7,7 @@ const myBoard=(()=>{
   ["自管基金","基金经理",ratio,"汇总表"],
   ["参股基金","基金状态",count,"条形图"]
  ].map(([source,dim,metric,type])=>({source,dim,metric,type}));
- const key=()=>"yeda.board.v1."+JSON.stringify([!!team,actor()]);
+ const key=()=>(typeof demoData==="undefined"?"yeda.board.v1.":demoData.storageKey("yeda.board.v1."))+JSON.stringify([!!team,actor()]);
  const synced=()=>!!team?.personalBoards;
  const selected=new Map();
  let saving=false;

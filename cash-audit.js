@@ -97,7 +97,7 @@ const cashAudit=(()=>{
   const {rows,income,outlay,net}=get(),[a,b]=range();
   const cards=[["累计收款",format(income),x=>x.included&&x.inbound],["累计付款",format(outlay),x=>x.included&&!x.inbound],["收付净额",format(net),x=>x.included],["待核对",rows.filter(x=>x.issues.length).length+" 笔",x=>x.issues.length],["手工流水",rows.filter(x=>x.status==="手工流水").length+" 笔",x=>x.status==="手工流水"]];
   const current=cards.find(x=>x[0]===sub)||cards[2],list=rows.filter(current[2]);
-  const actions='<div class="bar iv"><label>起始日 <input id="ca-start" type="date" value="'+a+'"></label><label>截止日 <input id="ca-end" type="date" value="'+b+'"></label>'+btn("查询","ca-range","","primary")+link("全部日期",rid,current[0])+(rid===demoId?link("返回业务数据",""):link("查看回单穿透示例",demoId))+'</div>';
+  const actions='<div class="bar iv"><label>起始日 <input id="ca-start" type="date" value="'+a+'"></label><label>截止日 <input id="ca-end" type="date" value="'+b+'"></label>'+btn("查询","ca-range","","primary")+link("全部日期",rid,current[0])+(rid===demoId?"":link("查看回单穿透示例",demoId))+'</div>';
   return actions+'<div class="cc-grid ca-grid">'+cards.map(c=>'<button type="button" class="'+(c===current?"selected":"")+'" data-a="cloudGo" data-v="'+esc(JSON.stringify(["驾驶舱",rid,"财务分析",c[0],detailMode]))+'">'+c[0]+'　↘<strong>'+c[1]+'</strong></button>').join("")+'</div>'+
    '<div class="bar"><h3>'+current[0]+' · '+list.length+' 笔</h3><span>收款 '+format(income)+' − 付款 '+format(outlay)+' = 净额 '+format(net)+' 万元</span></div>'+
    '<p>按流水日期含首尾日。金额、日期、方向无效及重复关联同一回单的流水不计入收付，日期无效的记录始终列入待核对。单据差异保留账面金额。手工流水未匹配银行回单。</p>'+
@@ -107,7 +107,7 @@ const cashAudit=(()=>{
  function evidence(receipt){
   return (receipt.files||[]).map(f=>btn("下载回单原件 · "+f.name,"download",f.id,"link")+(f.sha256?'<p style="overflow-wrap:anywhere">SHA-256 · '+esc(f.sha256)+'</p>':"")).join("")||"<p>未附银行回单原件</p>";
  }
- function inspect(x){
+ function inspect(x,back=""){
   const {r,f,receipt:c,entry,history}=x;
   const info=o=>kv(o,Object.keys(o));
   const row=o=>info(Object.fromEntries(Object.entries(o).filter(([k,v])=>!["id","receiptId","投资人编号","分配方案"].includes(k)&&v!=null&&typeof v!=="object")));
@@ -121,7 +121,7 @@ const cashAudit=(()=>{
    (x.orphan?"未找到对应流水":row(r))+'<h3>财务回单</h3>'+
    (c?info({回单编号:c.reference,日期:c.date,方向:c.direction,"金额（万元）":c.amount,财务确认人:c.actor,登记时间:c.at||"—"})+evidence(c):r.receiptId?"无法唯一匹配本基金回单":"手工流水，未关联回单")+
    (entry?'<h3>原始单据 · '+esc(c.section)+'</h3>'+row(entry)+'<h3>审批记录</h3>'+(votes||"无可核对的审批记录"):"")+'</div>'+
-   (rid!==demoId&&c&&entry&&!x.issues.length?btn("收付款证明","receiptPrint",key(c.owner,c.section,c.entry),"link"):"")+btn("打印核对明细","printNow"));
+   (rid!==demoId&&c&&entry&&!x.issues.length?btn("收付款证明","receiptPrint",key(c.owner,c.section,c.entry),"link"):"")+btn("打印核对明细","printNow"),false,back);
  }
  if(typeof document!=="undefined")document.addEventListener("click",e=>{
   const el=e.target.closest('[data-a^="ca-"]');if(!el)return;

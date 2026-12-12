@@ -2,7 +2,7 @@
 // Presentation and drill-downs share the existing records, routes and permission checks.
 const cloud = (() => {
  const project="直投项目管理", kinds=["自管基金","参股基金",project];
- const palette=["#356cf6","#16b6a2","#8466df","#efa343","#539fe8","#e87988","#65869e","#70b476"];
+ const palette=["#2967e5","#099f97","#d58b2c","#646add","#5aa7de","#2869cc","#56b6b1","#8b9bb7"];
  const paths=[
  "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
  "M3 7l9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4",
@@ -16,7 +16,16 @@ const cloud = (() => {
  "M3 4h18v6H3z M3 14h18v6H3z M7 7h1 M7 17h1",
  "M3 7h5m4 0h9M3 17h9m4 0h5 M8 5h4v4H8z M12 15h4v4h-4z",
  "M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10z",
- "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0"
+ "M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0",
+ "M3 4h18v16H3z M9 4v16 M5.8 8h.2m-.2 4h.2",
+ "M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18 M7 16l2 2 4-4",
+ "M3 9V4h5 M16 4h5v5 M3 15v5h5 M16 20h5v-5",
+ "M3 20h18M5 20V6l9-3v17m0-12 5 1v11M9 9h1m-1 4h1m-1 4h1",
+ "M4 5h16v12H9l-5 4zM8 9h8M8 13h5",
+ "M2 19 12 3l10 16H2z M12 9v4m0 3v.1",
+ "M3 12h17m-6-6 6 6-6 6",
+ "M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3",
+ "M12 2l3.1 6.3 7 1-5 5 1.2 7-6.3-3.4-6.3 3.4 1.2-7-5-5 7-1z"
  ];
  const icon=i=>'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[i]+'"/></svg>';
  const fmt=n=>Number(n).toLocaleString("zh-CN",{maximumFractionDigits:2});
@@ -36,13 +45,28 @@ const cloud = (() => {
  }
  function shell(){
   if(!$("#cy-search")){
-   $(".brand").innerHTML='<b>'+icon(1)+'</b><strong>业达投资云<small>YEDA INVESTMENT</small></strong>';
    $(".product").outerHTML='<strong id="cy-page"></strong><button id="cy-search" data-a="cyFind">'+icon(12)+'<span>搜索基金、项目、功能</span><kbd>Ctrl K</kbd></button>';
    $("#identity").before(Object.assign(document.createElement("button"),{id:"cy-ai",innerHTML:icon(11)+" AI 助手"}));
    $("#cy-ai").dataset.a="nav";$("#cy-ai").dataset.v="易投AI";
   }
-  $("#cy-page").textContent=titleFor(page);
-  document.title=titleFor(page)+" · 业达投资云";
+  const inPost=proj()&&!!record()&&projectDetailMode()==="post";
+  const parent=groups.find(g=>g.slice(2).includes(page));
+  const category=inPost?"投后管理":page==="下级基金"?"数据穿透":parent?.[0]||(page==="首页"?"个人空间":page==="驾驶舱"||page==="管理费缴费通知"?"运营与分析":"投资业务");
+  $("#cy-page").innerHTML='<span>'+esc(category)+'</span>'+esc(titleFor(page));
+  $('header [data-a="collapse"]').innerHTML=icon(13);
+  $('header [data-a="work"]').innerHTML=icon(14)+'<span>日常工作</span>';
+  $('header [data-a="full"]').innerHTML=icon(15);
+  $("#identity").dataset.initial=actor().slice(0,1);
+  $("#cy-search").setAttribute("aria-label","搜索基金、项目、功能");
+  $("#cy-ai").setAttribute("aria-label","AI 助手");
+  if(!team&&!$("#data-mode")){
+   const url=new URL(location.href);url.searchParams.set("demo",showingDemo?"0":"1");url.hash="";
+   const mode=document.createElement("a");
+   mode.href=url.href;mode.id="data-mode";mode.textContent=showingDemo?"演示数据":"进入演示";
+   mode.title=showingDemo?"虚拟数据，仅供演示。点击切换至原浏览器档案":"在独立数据区体验完整演示，不改动现有档案";
+   $("#identity").before(mode);
+  }
+  document.title=titleFor(page)+" · "+systemName;
   $("#menu").querySelectorAll("button:not(.child)").forEach((b,i)=>{
    const [n,,...kids]=groups[i];
    b.querySelector("i").innerHTML=icon(i);
@@ -50,9 +74,8 @@ const cloud = (() => {
    if(kids.includes(page))b.classList.add("cy-parent");
    if([0,1,4,9].includes(i))b.insertAdjacentHTML("beforebegin",'<small>'+({0:"个人空间",1:"投资业务",4:"运营与分析",9:"组织与工具"})[i]+'</small>');
   });
-  const inPost=page==="投后管理"||(proj()&&rid&&projectDetailMode()==="post");
   const anchor=$('#menu [data-v="现金流"]').previousElementSibling;
-  anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="投后管理" class="'+(inPost?"on":"")+'"><i>'+icon(7)+'</i>投后管理</button>');
+  anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="投后管理" class="'+(page==="投后管理"||inPost?"on":"")+'"><i>'+icon(7)+'</i>投后管理</button>');
   if(!scopedReader())anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="募资管理" class="'+(page==="募资管理"?"on":"")+'"><i>'+icon(2)+'</i>募资管理</button>');
   investor.pages.slice(1).forEach((n,i)=>anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="'+n+'" class="'+(page===n?"on":"")+'"><i>'+icon([6,5][i])+'</i>'+n+'</button>'));
   if(inPost){
@@ -61,6 +84,10 @@ const cloud = (() => {
   }
   if(page==="下级基金")$('#menu [data-v="数据穿透"]').classList.add("on");
   personal.shell();
+  $("#menu .on")?.setAttribute("aria-current","page");
+  $("#tabs .on [data-a=workspaceTab]")?.setAttribute("aria-current","page");
+  const star=$('#menu [data-a="desk-library"] i');if(star)star.innerHTML=icon(21);
+  for(const button of document.querySelectorAll('#tabs [data-a="closeTab"]'))button.setAttribute("aria-label","关闭"+titleFor(button.dataset.v));
   const homeTab=$('#tabs [data-v="首页"]');if(homeTab)homeTab.textContent="工作台";
  }
  function find(q=""){
@@ -79,10 +106,10 @@ const cloud = (() => {
   const stops=[],legend=[];
   for(const [label,count] of buckets){
    const color=palette[stops.length%palette.length],end=offset+count/rows.length*100;
-   stops.push(color+" "+offset+"% "+end+"%");offset=end;
-   legend.push('<button data-a="cySlice" data-v="'+esc(JSON.stringify([k,key,label]))+'"><i style="background:'+color+'"></i>'+esc(label)+'<b>'+count+'</b></button>');
+   stops.push(color+" "+offset+"% "+(end-Math.min(.6,(end-offset)/10))+"%, white 0 "+end+"%");offset=end;
+   legend.push('<button data-a="cySlice" data-v="'+esc(JSON.stringify([k,key,label]))+'"><i style="background:'+color+'"></i>'+esc(label)+'<b>'+count+' 支</b><small>'+fmt(100*count/rows.length)+'%</small></button>');
   }
-  if(k===project&&rows.length)return '<div class="cy-bars">'+[...buckets].sort(([a],[b])=>flowOrder().indexOf(a)-flowOrder().indexOf(b)).map(([label,count],i)=>'<button data-a="cySlice" data-v="'+esc(JSON.stringify([k,key,label]))+'"><span>'+esc(label)+'</span><span><i style="width:'+100*count/rows.length+'%;background:'+palette[i%8]+'"></i></span><b>'+count+' 个</b></button>').join("")+'</div>';
+  if(k===project&&rows.length)return '<div class="cy-bars">'+[...buckets].sort(([a],[b])=>flowOrder().indexOf(a)-flowOrder().indexOf(b)).map(([label,count],i)=>'<button data-a="cySlice" data-v="'+esc(JSON.stringify([k,key,label]))+'"><span>'+esc(label)+'</span><span><i style="width:'+100*count/Math.max(...buckets.values())+'%;background:'+(intakeCore.managed(db,label)?"#18a59e":"#3977e7")+'"></i></span><b>'+count+' 个</b></button>').join("")+'</div>';
   return '<div class="cy-mix"><div class="cy-ring" style="background:conic-gradient('+(stops.join(",")||"#e9edf4 0% 100%")+')"><div><b>'+rows.length+'</b>'+(k===project?"个项目":"支基金")+'</div></div><div class="cy-legend">'+(legend.join("")||"暂无记录")+'</div></div>';
  }
  function mix(){
@@ -99,7 +126,7 @@ const cloud = (() => {
   return '<div class="cy-intro"><div><h1>'+esc(actor())+'，你好</h1><span>'+new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})+' · '+(team?"团队工作区":"演示工作区")+'</span></div><div>'+personal.action("导出日历","calendar")+btn("投后管理","nav","投后管理")+btn("财报收集进度","cyReports")+btn("打开项目看板","cyBoard","","primary")+'</div></div>'+
   metrics([["基金认缴总额",fmt(total(allFunds(),"基金认缴规模")),"万元 · "+allFunds().length+" 支基金","nav","驾驶舱",1],
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
-   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+personal.home()+committeeDesk.home()+mix();
+   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+mix()+personal.home()+committeeDesk.home();
  }
  const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
  function postData(){
@@ -128,13 +155,13 @@ const cloud = (() => {
    metric("重大风险事项",live.reduce((s,r)=>s+notes(r,"重大风险事项").length,0),"条记录","重大风险事项",8),
    metric("已退出",all.length-live.length,"个项目","已退出",5)
   ]);
-  const heading='<div class="cy-intro"><div><h1>投后管理</h1><span>在管范围包括项目出资、部分退出阶段的直投项目</span></div>'+btn("财报收集进度","cyReports","","primary")+'</div>';
+  const heading='<div class="cy-intro"><div><h1>投后管理</h1><span>跟踪已出资及部分退出项目的经营、报送与风险</span></div>'+btn("财报收集进度","cyReports","","primary")+'</div>';
   const content=aftercareBody(section,all,live,notes);
   return heading+stats+'<section class="panel post-panel"><div class="post-tabs" role="group" aria-label="投后管理栏目">'+tabs+'</div>'+
    '<div class="post-content" role="region" aria-label="'+section+'">'+content+'</div></section>';
  }
  function aftercareBody(section,all,live,notes){
-  if(section==="组合风险")return intakeDesk.portfolio();
+  if(section==="组合风险")return intakeDesk.portfolio(workspaceNav.source());
   if(section==="风险监测")return riskMonitor.screen();
   if(section==="报送任务")return intakeDesk.screen();
   if(section==="收集中心")return recordView.collection();
@@ -142,12 +169,11 @@ const cloud = (() => {
   const rows=section==="已退出"?all.filter(r=>r.项目状态==="全部退出"):live;
   const cards=rows.map(r=>{
    const ledger=notes(r,"财务情况").slice().sort((a,b)=>String(b.填写时间).localeCompare(String(a.填写时间)));
-   return '<section class="cy-company"><div class="cy-head"><h2>'+open(r,name(r),"企业概况","")+'</h2><small>'+esc(r.项目状态)+'</small></div>'+
-    '<p>'+esc(first(r.企业全称))+' · 项目经理 '+esc(first(r.项目经理))+'</p>'+
-    '<div class="cy-actions">'+open(r,"项目跟进 ("+notes(r,"项目跟进").length+")","投后管理","项目跟进")+
-    open(r,"财务报表","财务情况","财务情况")+open(r,"重大风险 ("+notes(r,"重大风险事项").length+")","投后管理","重大风险事项")+
-    open(r,"投后会议","投后管理","投后会议")+open(r,"定期报告","投后管理","定期报告")+open(r,"退出计划","投资退出","退出计划")+'</div>'+
-    '<p>累计出资 '+esc(first(r.累计出资金额))+' 万元　最近录入财报 '+esc(first(ledger[0]?.报表期间,"暂无"))+'</p></section>';
+   const current=ledger[0],risk=notes(r,"重大风险事项"),badge=first(r.企业简称,r.项目名称).slice(0,2);
+   const actions=[["项目跟进 ("+notes(r,"项目跟进").length+")","投后管理","项目跟进",17],["财务报表","财务情况","财务情况",6],["重大风险 ("+risk.length+")","投后管理","重大风险事项",18],["投后会议","投后管理","投后会议",14],["定期报告","投后管理","定期报告",20],["退出计划","投资退出","退出计划",19]];
+   return '<section class="cy-company"><div class="company-line"><div class="rv-id">'+esc(badge)+'</div><div class="company-name"><h2>'+open(r,name(r),"企业概况","")+'<small>'+esc(r.项目状态)+'</small></h2><span>'+esc(first(r.清科行业))+'　/　'+esc(first(r.运营主体所在地))+'</span></div>'+
+    '<div><span>项目经理</span><b>'+esc(first(r.项目经理))+'</b></div><div><span>累计出资（万元）</span><b>'+(r.累计出资金额!=null&&r.累计出资金额!==""?fmt(r.累计出资金额):"—")+'</b></div><div><span>最新财报</span><b>'+esc(first(current?.报表期间,"待补录"))+'</b></div></div>'+
+    '<div class="cy-actions">'+actions.map(([label,g,k,i])=>open(r,label,g,k).replace(">"+esc(label),">"+icon(i)+esc(label))).join("")+'</div></section>';
   }).join("");
   const spec={"财务报表":["财务情况","报表期间","报表类型","填写时间"],"项目跟进":["投后管理","事项名称","跟进类型","跟进日期"],"重大风险事项":["投后管理","风险内容","风险级别","发生日期"],"投后会议":["投后管理","会议名称","会议类型","会议时间"],"定期报告":["投后管理","报告标题","报告分类","上传日期"]}[section];
   let content=cards||empty("暂无"+section+"记录");
@@ -192,7 +218,7 @@ const cloud = (() => {
   const missing=list.filter(([,done])=>!done);
   popup("投后财报收集进度",'<div class="bar"><input aria-label="报告年度" id="cy-year" type="number" min="1900" max="9999" value="'+year+'"><select aria-label="报告期间" id="cy-period">'+["全年","上半年","下半年","一季度","二季度","三季度","四季度"].map(x=>'<option '+(x===period?"selected":"")+'>'+x+'</option>').join("")+'</select>'+btn("查询","cyCheck")+(missing.length?btn("导出待补清单","cyExport"):"")+'</div><p>'+year+'年 '+period+' · 已录入 '+(list.length-missing.length)+' / '+list.length+' · 待补 '+missing.length+'</p><p class="muted">统计项目出资、部分退出阶段的项目，以财务情况中同年度、同期间的记录为准。</p>'+table(["项目","项目经理","进度","财务情况"],list.sort((a,b)=>Number(a[1])-Number(b[1])).map(([r,done])=>[esc(name(r)),esc(first(r.项目经理)),done?"已录入":"待补",jump("打开",project,r.id,"财务情况","财务情况","post")])));
  }
- const viewKey=()=>"yeda.views."+JSON.stringify([team?.user.id||actor(),page]);
+ const viewKey=()=>(typeof demoData==="undefined"?"yeda.views.":demoData.storageKey("yeda.views."))+JSON.stringify([team?.user.id||actor(),page]);
  function saved(){
   try{return JSON.parse(localStorage.getItem(viewKey())||"[]")}catch{return []}
  }
@@ -237,7 +263,7 @@ const cloud = (() => {
  document.addEventListener("input",e=>{if(e.target.id==="cy-query")find(e.target.value)});
  document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"&&!$("dialog[open]")){e.preventDefault();handle("cyFind")}});
  document.addEventListener("click",e=>{
-  if(document.body.classList.contains("reveal")&&!e.target.closest("aside")){document.body.classList.remove("reveal");e.stopImmediatePropagation();return}
+  if(document.body.classList.contains("reveal")&&!e.target.closest("aside")){document.body.classList.remove("reveal");e.preventDefault();e.stopImmediatePropagation();return}
   const b=e.target.closest("[data-a]");if(!b)return;
   const {a,v}=b.dataset;
   if(dialog.contains(b)&&!["cyCheck","cyStore","cyExport"].includes(a))dialog.close();

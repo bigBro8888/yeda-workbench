@@ -62,7 +62,7 @@ def email_report(text,attachment=None,recipient=None):
     msg["Subject"]="投资工作区 · 定时披露汇总 "+date.today().isoformat()
     msg.set_content(text)
     if attachment:
-        msg.replace_header("Subject","业达投资云 · 已签发季报")
+        msg.replace_header("Subject","投资管理系统 · 已签发季报")
         msg.add_attachment(attachment.encode(),maintype="text",subtype="html",filename="quarterly-report.html")
     with smtplib.SMTP_SSL(os.environ["YEDA_SMTP_HOST"],int(os.getenv("YEDA_SMTP_PORT","465")),context=ssl.create_default_context(),timeout=25) as mail:
         if os.getenv("YEDA_SMTP_USER"):mail.login(os.environ["YEDA_SMTP_USER"],os.environ["YEDA_SMTP_PASSWORD"])

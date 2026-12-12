@@ -1,14 +1,14 @@
 "use strict";
 const reportCharts=(()=>{
- const palette=["#1767b5","#0a9687","#9461c6","#d77927"];
+ const palette=["#204e79","#ac7a36","#257d79","#816653"];
  const fmt=v=>v==null?"—":v.toLocaleString("zh-CN",{maximumFractionDigits:2});
  const short=k=>k.length>12?k.slice(0,11)+"…":k;
  function trend(title,labels,series,unit){
   const nums=series.flatMap(s=>s.values).filter(Number.isFinite);
   if(!nums.length)return '<p class="qr-note">'+esc(title)+' · 暂无可绘制的有效数值。</p>';
   const min=Math.min(...nums),max=Math.max(...nums),span=max-min||Math.max(1,Math.abs(max)*.1);
-  const lo=min-span*.20,hi=max+span*.30;
-  const x=i=>82+i*(555/Math.max(1,labels.length-1)),y=v=>198-(v-lo)*136/(hi-lo);
+  const lo=min>=0&&max>0?Math.max(0,min-span*.20):min-span*.20,hi=max+span*.30;
+  const x=i=>82+i*(555/Math.max(1,labels.length-1)),y=v=>192-(v-lo)*130/(hi-lo);
   const label=(x,y,str,fill="#526b81",anchor="middle",size=12)=>'<text x="'+x+'" y="'+y+'" font-size="'+size+'" fill="'+fill+'" text-anchor="'+anchor+'">'+esc(str)+'</text>';
   let svg=label(18,25,(title.length>16?title.slice(0,15)+"…":title)+" · "+unit,"#1a3e5f","start",16);
   for(let i=0;i<4;i++){
@@ -36,13 +36,13 @@ const reportCharts=(()=>{
   let svg='<text x="18" y="25" font-size="16" fill="#1a3e5f">'+esc((title.length>34?title.slice(0,33)+"…":title)+" · "+unit)+'</text><path d="M'+zero+' 38V'+(height-10)+'" stroke="#9db4ca"/>';
   labels.forEach((k,i)=>{
    const top=46+i*34,v=values[i],len=Math.abs(v||0)/range*width;
-   svg+='<text x="18" y="'+(top+13)+'" font-size="13" fill="#435f78">'+esc(short(k))+'</text><rect rx="3" y="'+top+'" x="'+(v<0?zero-len:zero)+'" width="'+len+'" height="17" fill="'+(v<0?"#d77927":"#0a9687")+'"/><text x="665" y="'+(top+13)+'" text-anchor="end" font-size="13" fill="#234567">'+fmt(v)+'</text>';
+   svg+='<text x="18" y="'+(top+13)+'" font-size="13" fill="#435f78">'+esc(short(k))+'</text><rect rx="3" y="'+top+'" x="'+(v<0?zero-len:zero)+'" width="'+len+'" height="17" fill="'+(v<0?"#ab7245":"#2c567e")+'"/><text x="665" y="'+(top+13)+'" text-anchor="end" font-size="13" fill="#234567">'+fmt(v)+'</text>';
   });
   return figure(title,labels,[{name:title,values}],unit,svg,height,"bar");
  }
  function figure(title,labels,series,unit,svg,height,kind){
   const desc=series.map(s=>s.name+" · "+labels.map((v,i)=>v+" "+fmt(s.values[i])).join("，")).join("。");
-  return '<figure class="qr-figure" data-series="'+esc(JSON.stringify({title,labels,series,unit,kind,height}))+'"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(desc)+'" viewBox="0 0 690 '+height+'" width="690" height="'+height+'" font-family="Microsoft YaHei, sans-serif"><rect width="690" height="'+height+'" fill="#f7fafd" rx="10"/>'+svg+'</svg></figure>';
+  return '<figure class="qr-figure" data-series="'+esc(JSON.stringify({title,labels,series,unit,kind,height}))+'"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="'+esc(desc)+'" viewBox="0 0 690 '+height+'" width="690" height="'+height+'" font-family="Microsoft YaHei, sans-serif"><rect width="690" height="'+height+'" fill="#ffffff" rx="0"/>'+svg+'</svg></figure>';
  }
  const css='.qr .qr-figure{break-inside:avoid;margin:16px 0;overflow:auto}.qr .qr-figure svg{display:block;width:100%;min-width:490px;height:auto}.qr .qr-figure text{font-family:inherit}@media print{.qr .qr-figure svg{min-width:0}.qr .qr-figure{overflow:visible}}';
  return {trend,bars,css};

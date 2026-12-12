@@ -10,13 +10,30 @@ const reportLibrary=(()=>{
  const money=v=>number(v)==null?"待核对":fmt(v)+" 万元";
  const p=t=>'<p>'+esc(t)+'</p>';
  const name=r=>r.企业全称||r.项目名称||r.基金名称;
+ // Keep this comparison inside the overview so existing custom chapter orders remain valid.
+ function movement(d,root,q,cut){
+  const start=new Date(Date.UTC(Math.floor(q/4),q%4*3,0)).toISOString().slice(0,10);
+  const {changes,issues}=investor.compare(d,root,start,cut);
+  const changed=changes.filter(c=>c.status!=="未变");
+  const rate=c=>!c?"无持仓":c.total==null?"待核对":ownership(c.total);
+  const intro="与 "+start+" 相比，"+(changed.length?changed.length+" 家企业的持有情况发生变化。":"可核对的持有路径、成本和权益均无变化。");
+  const note=issues.length?"两期共 "+issues.length+" 项关系待核对，变动原因须结合底稿确认。":"";
+  return callout(intro+note)+(changed.length?table(["底层企业","上季末权益","本期权益","持仓变化","本期登记事项"],changed.map(c=>{
+   const events=new Set();
+   for(const path of c.now?.paths||[])for(const link of path.links){
+    for(const e of link.权益变更||[])if(e.date>start&&e.date<=cut)events.add(e.date+" "+e.type);
+   }
+   return [esc(name(c.p)),rate(c.old),rate(c.now),esc(c.status),esc([...events].sort().join("、")||(!c.now?"持有关系结束":!c.old?"持有关系生效":"请核对投资路径"))];
+  }))+p("按两期末有效路径汇总权益。登记事项取自期末持有路径，关系结束不代表已收到退出款。"):"");
+ }
+ const ownership=n=>n==null?"—":(n*100).toLocaleString("zh-CN",{maximumFractionDigits:6})+"%";
  function childChapter(d,rows,quarter,root){
   const {prev,list,booked,metrics}=fundLens.childData(d,rows,"",quarter,true);
   const title=h("子基金季度报送");
   const overlap=fundLens.overlapView(d,root,quarter);
   if(!list.length){
    const direct=rows.filter(x=>x.depth===1&&x.k==="已投项目信息"&&x.t&&!x.warning);
-   return title+p(direct.length?"本基金直接持有 "+direct.length+" 个项目，当前持仓没有可识别的下级基金。本期按直投项目核对持仓。":"当前持仓没有可识别的下级基金。")+overlap;
+   return title+p(direct.length?"本基金直接持有 "+direct.length+" 个项目，所选持仓范围内没有可识别的下级基金。本期按直投项目核对持仓。":"所选持仓范围内没有可识别的下级基金。")+overlap;
   }
   let comparable=0,down=0;
   const data=list.map(({fund,paths,current,previous})=>{
@@ -47,7 +64,8 @@ const reportLibrary=(()=>{
   const now=new Date(),year=/^20\d\d$/.test(sub)?+sub:now.getFullYear()-1;
   const q=quarterly.index(sub)??(now.getFullYear()*4+Math.floor(now.getMonth()/3)-1);
   const qlabel=Math.floor(q/4)+"Q"+(1+q%4);
-  const cut=annual?year+"-12-31":lp?new Date(Date.UTC(Math.floor(q/4),(q%4+1)*3,0)).toISOString().slice(0,10):"";
+  const end=new Date(Date.UTC(Math.floor(q/4),(q%4+1)*3,0)).toISOString().slice(0,10);
+  const cut=annual?year+"-12-31":i===0&&end>day()?day():lp||i===0?end:"";
   const {rows,companies,issues}=investor.trace(d,root,cut);
   const projects=[...new Set(companies.flatMap(c=>[...c.projects]))];
   const get=(r,k)=>d.notes[r.id]?.[k]||[];
@@ -101,9 +119,9 @@ const reportLibrary=(()=>{
   }else if(i===0){
    const last=now.getFullYear()*4+Math.floor(now.getMonth()/3)-1;
    select=selector(Array.from({length:12},(_,j)=>intakeCore.quarterCode(last-j)),qlabel);
-   period="持仓截至 "+day()+" · 子基金报送 "+qlabel;
+   period="持仓截至 "+cut+" · 子基金报送 "+qlabel;
    const multi=companies.filter(c=>c.paths.length>1);
-   body=h("持有概览")+info()+attribution()+reportCharts.bars("分层投资成本",["直接投资","通过下级基金投资"],[true,false].map(direct=>exposure.length?sum(exposure.flatMap(c=>c.paths).filter(x=>(x.depth===1)===direct),"exposure"):null),"万元")+h("逐层穿透底稿")+table(["投资路径","本层比例","累计权益","折算成本","依据"],rows.map(r=>[esc(r.names.join(" → ")),pct(r.part),pct(r.total),fmt(r.exposure),esc(r.warning||(r.approx?"实缴估算":r.basis))]))+h("多路持有核对")+(multi.length||!companies.length?"":p("经核对，"+companies.length+" 家企业均为单一路径持有，未发现重复持有。"))+table(["企业","路径","合计权益","成本"],(multi.length?multi:companies).map(c=>[esc(name(c.p)),c.paths.length,pct(c.total),fmt(c.exposure)]));
+   body=h("持有概览")+info()+attribution()+(cut===end?movement(d,root,q,cut):p("所选季度尚未结束，持仓按编制日列示。"))+reportCharts.bars("分层投资成本",["直接投资","通过下级基金投资"],[true,false].map(direct=>exposure.length?sum(exposure.flatMap(c=>c.paths).filter(x=>(x.depth===1)===direct),"exposure"):null),"万元")+h("逐层穿透底稿")+table(["投资路径","本层比例","累计权益","折算成本","依据"],rows.map(r=>[esc(r.names.join(" → ")),ownership(r.part),ownership(r.total),fmt(r.exposure),esc(r.warning||(r.approx?"实缴估算":r.basis))]))+h("多路持有核对")+(multi.length||!companies.length?"":p("经核对，"+companies.length+" 家企业均为单一路径持有，未发现重复持有。"))+table(["企业","路径","合计权益","成本"],(multi.length?multi:companies).map(c=>[esc(name(c.p)),c.paths.length,ownership(c.total),fmt(c.exposure)]));
   }else if(i===1){
    body=h("组合集中度")+info()+concentration()+table(["企业","持有路径","穿透成本","占已知成本比重"],[...companies].sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).map(c=>[esc(name(c.p)),c.paths.length,fmt(c.exposure),pct(c.exposure!=null&&cost?c.exposure/cost:null)]))+breakdown("产业分布")+breakdown("区域分布");
   }else if(i===2||i===3){

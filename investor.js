@@ -92,8 +92,11 @@ const investor=(()=>{
      const t=resolve(d,k,n),names=[...path.map(label),t?label(t):n[nameKey(k)]||"未命名"];
      if(!active(n,cut))continue;
      if(asOf&&!n.生效日期){issues.push(names.join(" → ")+" · 未填生效日期，未纳入历史穿透");continue}
-     let direct=num(n[ratio]),basis="登记",warning="";
-     if(k===child&&direct===null&&num(n[base])>0&&num(n[paid])!==null){
+     const restricted=asOf&&n.历史权益受限;
+     const changes=n.权益变更||[],event=changes.filter(e=>e.date<=cut).at(-1);
+     let direct=restricted?null:num(changes.length?intakeCore.equityAt(n,cut):n[ratio]);
+     let basis=restricted?"历史比例未授权":event?event.date+" "+event.type:changes.length?"初始登记":"登记",warning="";
+     if(!restricted&&!changes.length&&k===child&&direct===null&&num(n[base])>0&&num(n[paid])!==null){
       direct=num(n[paid])/num(n[base])*100;basis="实缴估算";
      }
      if(!t)warning="档案缺失或重名";
@@ -108,7 +111,7 @@ const investor=(()=>{
      const exposure=warning||share===null||amount===null||amount<0?null:amount*share;
      const row={r,k,n,t,names,module:kind(d,r),chain:[...path,t],links:[...links,n],share,exposure,estimatedCost:estimated,part,total,basis,approx,warning,depth:path.length};
      rows.push(row);
-     if(warning||part===null)issues.push(names.join(" → ")+" · "+(warning||"缺少有效权益比例"));
+     if(warning||part===null)issues.push(names.join(" → ")+" · "+(warning||(restricted?"历史比例未授权":"缺少有效权益比例")));
      if(warning)continue;
      if(k===child){walk(t,[...path,t],total,approx,row.links);continue}
      const key=entityKey(t);
@@ -215,7 +218,7 @@ const investor=(()=>{
  function extra(k,r){
   if(k==="项目持仓估值")return '<label>直接持有项目 *<select required name="关联档案" id="iv-link"><option value="">请选择基金已投项目</option>'+[...new Set(entries(db,record(),holding).map(n=>resolve(db,holding,n)).filter(Boolean))].map(p=>'<option value="'+esc(p.id)+'" '+(r.关联档案===p.id?"selected":"")+'>'+esc(p.项目名称+" · "+p.id)+'</option>').join("")+'</select></label><p>按本基金直接持有份额填报，金额为人民币万元。累计回收含本金和收益，未回收请填 0。</p>';
   if(![child,holding].includes(k))return "";
-  return '<label>关联档案<select name="关联档案" id="iv-link"><option value="">手工登记</option>'+pool(db,k).filter(t=>t.id!==rid).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===r.关联档案?"selected":"")+'>'+esc(kind(db,t)+" · "+t[nameKey(k)]+" · "+t.id)+'</option>').join("")+'</select></label><label>权益比例（%）<input name="'+ratio+'" type="number" step="any" min="0" max="100" value="'+esc(r[ratio])+'"></label>';
+  return '<label>关联档案<select name="关联档案" id="iv-link"><option value="">手工登记</option>'+pool(db,k).filter(t=>t.id!==rid).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===r.关联档案?"selected":"")+'>'+esc(kind(db,t)+" · "+t[nameKey(k)]+" · "+t.id)+'</option>').join("")+'</select></label><label>权益比例（%）<input name="'+ratio+'" type="number" step="any" min="0" max="100" '+(r.id&&r.关联档案&&r.生效日期&&num(r[ratio])>0?"readonly title=请通过权益变更登记新比例 ":"")+'value="'+esc(r[ratio])+'"></label>';
  }
  function checkPosition(d,f,p,v,id,date){
   if(!p||!v.关联档案)throw Error("请选择直接持有项目");
@@ -234,6 +237,12 @@ const investor=(()=>{
    return;
   }
   if(![child,holding].includes(sub))return;
+  const original=entries(db,record(),sub).find(x=>id&&x.id===id);
+  if(original){
+   if(original.关联档案&&original.生效日期&&num(original[ratio])>0&&num(original[ratio])!==num(v[ratio]))throw Error("请通过权益变更登记新比例，以保留历史持仓");
+   if(original.权益变更?.length&&(v.关联档案!==original.关联档案||v.生效日期!==original.生效日期||
+     v.失效日期&&v.失效日期<=original.权益变更.at(-1).date))throw Error("已有权益变更，不可更换关联档案、修改起始日或截断变更记录");
+  }
   const t=resolve(db,sub,v);
   if(v.关联档案&&!t)throw Error("关联档案不存在");
   if(v.失效日期&&(!v.生效日期||v.失效日期<=v.生效日期))throw Error("失效日期须晚于生效日期");

@@ -154,6 +154,11 @@ const demoData=(()=>{
      edge.失效日期="2026-09-11";
      edge["权益比例（%）"]=history[1]["最新持股比例（%）"];
     }
+    const edge=n.已投项目信息.at(-1),key="权益比例（%）",current=edge[key];
+    edge[key]=round(10*fraction);
+    const diluted=round(history.find(x=>x.估值基准日==="2025-12-31")["最新持股比例（%）"]*fraction);
+    intakeCore.changeEquity(edge,{date:"2025-12-17",type:"融资稀释",after:diluted,basis:p.企业简称+"第二轮增资协议"},r.基金经理,"2025-12-17");
+    if(current<diluted)intakeCore.changeEquity(edge,{date:"2026-09-10",type:"部分转让",after:current,basis:p.企业简称+"股权转让协议"},r.基金经理,"2026-09-10");
     for(const x of history)n.项目持仓估值.push({id:idFor(r,"持仓"+i,x.估值基准日),关联档案:p.id,项目名称:p.项目名称,估值基准日:x.估值基准日,"未退出部分公允价值（万元）":round(x["未退出部分公允价值（万元）"]*fraction),"累计回收金额（万元）":round(x["已回收金额（万元）"]*fraction),估值依据:"季度估值工作底稿 · 市场法"});
     r.已投资金额+=amount;r.已投项目数++;
    }

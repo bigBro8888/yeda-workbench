@@ -2,7 +2,7 @@
 const fundLens=(()=>{
  const modes=["投资路径","企业明细","子基金报送","企业经营","产业分布","区域分布","多路持有","关系图","投资地图","持仓对比","收益贡献"];
  const fmt=n=>n==null?"待核对":n.toLocaleString("zh-CN",{maximumFractionDigits:4});
- const pct=n=>n==null?"—":fmt(n*100)+"%";
+ const pct=n=>n==null?"—":(n*100).toLocaleString("zh-CN",{maximumFractionDigits:6})+"%";
  const name=p=>p.基金简称||p.基金名称||p.企业全称||p.项目名称||p.id;
  const periodMode=m=>m==="持仓对比"||m==="收益贡献";
  const validDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&s<=day()&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
@@ -44,7 +44,7 @@ const fundLens=(()=>{
   return picker+
    '<p class="fl-note">按两日有效的登记关系比较，缺少生效日期的路径不参与。成本变动不代表投资收益或现金流。'+(root?"":"各期按当日顶层自管基金计算，层级变化也会影响结果。")+'</p>'+
    warnings(issues)+'<p>'+changes.length+' 家企业中 '+diff.length+' 家发生变化 · 金额单位为万元</p>'+
-   [...diff,...changes.filter(x=>x.status==="未变")].map(x=>'<details class="fl-group"><summary>'+esc(name(x.p))+' · '+x.status+'　'+amount(x.old)+' → '+amount(x.now)+'　差额 '+(x.delta>0?"+":"")+fmt(x.delta)+'</summary>'+[[start,x.old],[end,x.now]].map(([date,c])=>'<p>'+date+' · '+(c?c.paths.length+' 条路径 · 权益 '+pct(c.total):"无持仓")+'</p>'+(c?breakdown(c,demo):"")).join("")+'</details>').join("");
+   [...diff,...changes.filter(x=>x.status==="未变")].map(x=>'<details class="fl-group"><summary>'+esc(name(x.p))+' · '+x.status+(x.old&&x.now?'　权益 '+pct(x.old.total)+' → '+pct(x.now.total):'')+'　'+amount(x.old)+' → '+amount(x.now)+'　差额 '+(x.delta>0?"+":"")+fmt(x.delta)+'</summary>'+[[start,x.old],[end,x.now]].map(([date,c])=>'<p>'+date+' · '+(c?c.paths.length+' 条路径 · 权益 '+pct(c.total):"无持仓")+'</p>'+(c?breakdown(c,demo):"")).join("")+'</details>').join("");
  }
  function equityView(d,demo,cut,branch=""){
   const {companies,selected,branches,issues}=investor.ownTrace(d,cut,branch);
@@ -212,7 +212,10 @@ const fundLens=(()=>{
       item("该基金认缴",money(x.n["基金认缴规模（万元）"]))+item("该基金实缴",money(x.n["基金实缴规模（万元）"])):
       item("直接投资成本",money(x.n["累计已投金额（万元）"]))+item("本路径成本",money(x.exposure))+
       (mark?.date?item("未退出公允价值",money(mark.fair))+item("累计回收",money(mark.paid)):""));
-   const detail='<details class="fp-info"><summary>持仓详情</summary><div><p>'+esc(x.names.join(" → "))+'</p><div class="fp-facts">'+facts+'</div><p>有效期　'+esc(x.n.生效日期||"未填")+' 至 '+esc(x.n.失效日期||"长期")+(x.n.失效日期?"（不含）":"")+'</p>'+
+   const events=(x.n.权益变更||[]).filter(e=>!cut||e.date<=cut);
+   const trail=events.length?'<details><summary>权益变更记录 · '+events.length+'</summary>'+
+    events.slice().reverse().map(e=>'<p>'+esc(e.date+"　"+e.type+"　"+e.before+"% → "+e.after+"%")+'<br>'+esc(e.basis)+'</p>').join("")+'</details>':"";
+   const detail='<details class="fp-info"><summary>持仓详情</summary><div><p>'+esc(x.names.join(" → "))+'</p><div class="fp-facts">'+facts+'</div><p>比例依据　'+esc(x.basis)+'</p>'+trail+'<p>有效期　'+esc(x.n.生效日期||"未填")+' 至 '+esc(x.n.失效日期||"长期")+(x.n.失效日期?"（不含）":"")+'</p>'+
     (mark?'<p>'+esc(mark.gap||("直接持有人估值日 "+mark.date+" · "+(mark.basis||"未填估值依据")))+'</p>':"")+
     (status?'<p>'+esc(x.warning?"关系异常":"当前档案状态")+'　'+esc(status)+'</p>':"")+'</div></details>';
    return '<div class="fp-node" data-fp-name="'+esc([label,x.t?.企业全称,x.t?.项目名称,x.t?.基金名称,x.t?.基金简称].filter(Boolean).join(" "))+'"><div class="fp-line">'+
@@ -370,7 +373,7 @@ const fundLens=(()=>{
   const total=known.reduce((s,c)=>s+c.exposure,0);
   const jump=p=>sample?esc(name(p)):btn(name(p),"cloudGo",JSON.stringify([d.自管基金.includes(p)?"自管基金":d.参股基金.includes(p)?"参股基金":"直投项目管理",p.id]),"link");
   const summary=[["下级基金",new Set(rows.filter(x=>x.k==="已投子基金信息"&&!x.warning).map(x=>x.t.id)).size],["底层企业",companies.length],["多路持有",multi.length],["已知穿透成本 · 万元",known.length?fmt(total):"—"]];
-  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目已投金额计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，金额与比例取该段登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
+  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目已投金额计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，权益按生效日回溯，成本取该段登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
   const paths=c=>'<details><summary>'+jump(c.p)+' · '+c.paths.length+' 条路径 · '+fmt(c.exposure)+' 万元</summary>'+c.paths.map(r=>'<p>'+esc(r.names.join(" → "))+'　'+fmt(r.exposure)+' 万元'+(r.estimatedCost?"（估算）":"")+'</p>').join("")+'</details>';
   let body="";
   if(periodMode(mode))body=comparison(d,root,sample,cut,start,mode==="收益贡献");

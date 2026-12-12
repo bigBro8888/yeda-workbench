@@ -228,6 +228,39 @@ const intakeCore=(()=>{
   const show=n=>(n<0n?"-":"")+(n<0n?-n:n).toString().padStart(7,"0").replace(/(\d{6})$/,".$1").replace(/\.?0+$/,"");
   return [...sums,sums[1]+sums[2]-sums[0]].map(show);
  }
+ // A percentage revision does not create another investment or duplicate its cost.
+ const shareKey="权益比例（%）";
+ const changeTypes=["融资稀释","份额调整","部分转让","协议调整","登记更正"];
+ const validRate=v=>/^\d{1,3}(?:\.\d{1,10})?$/.test(String(v))&&+v>0&&+v<=100;
+ const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&shift(v,0)===v;
+ function equityAt(link,cut){
+  const events=link.权益变更;
+  if(!events?.length)return link[shareKey];
+  let rate=link[shareKey],next="9999-12-31",result=rate;
+  for(let i=events.length-1;i>=0;i--){
+   const e=events[i];
+   if(!validDate(e.date)||e.date>=next||e.date<=link.生效日期||!validRate(e.before)||!validRate(e.after)||+rate!==+e.after)return null;
+   if(cut<e.date)result=e.before;
+   rate=e.before;next=e.date;
+  }
+  return result;
+ }
+ function changeEquity(link,b,actor,today){
+  check(link?.关联档案&&validDate(link.生效日期),"请先关联档案并补齐持有生效日");
+  const before=link[shareKey],after=String(b.after??"").trim();
+  check(validRate(before)&&equityAt(link,today)!=null,"请核对原登记比例和变更记录，不能使用实缴估算值");
+  const last=link.权益变更?.at(-1)?.date||link.生效日期;
+  check(validDate(b.date)&&b.date>last&&b.date<=today&&(!link.失效日期||b.date<link.失效日期),"生效日须晚于 "+last+"，在持有期内且不晚于今天");
+  check(validRate(after)&&+after!==+before,"新比例须大于 0 且不超过 100%，并与原比例不同。完全退出请登记失效日期");
+  check(changeTypes.includes(b.type),"请选择权益变更类型");
+  if(["融资稀释","部分转让"].includes(b.type))check(+after<+before,"稀释或转让后的比例应低于原比例");
+  const basis=String(b.basis??"").trim();
+  check(basis&&basis.length<=200,"请填写变更依据，最多 200 字");
+  const entry={date:b.date,type:b.type,before,after,basis,actor,recorded:today};
+  (link.权益变更??=[]).push(entry);
+  link[shareKey]=after;
+  return entry;
+ }
  function positions(db,t,today){
   check(t.kind==="子基金"&&db.自管基金.some(f=>f.id===t.target)&&!t.exchange,"仅本机构自管基金可附持仓");
   const end=shift(calendar(t.period,0).open,-1);
@@ -244,7 +277,7 @@ const intakeCore=(()=>{
    check(!seen.has(code||name),"同一企业存在重复持仓，请核对");
    seen.add(code||name);
    const amount=(k,max)=>{
-    const s=String(link[k]??"").trim();
+    const s=String((k===shareKey?equityAt(link,end):link[k])??"").trim();
     check(/^\d+(\.\d{1,10})?$/.test(s)&&s.length<=24&&+s<=max,"请核对 "+name+" 的"+k);
     return s;
    };
@@ -470,6 +503,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

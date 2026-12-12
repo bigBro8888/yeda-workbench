@@ -461,3 +461,33 @@ nav.workspace-path {
   .lens-links .cy-actions {gap:2px}
  }
 }
+
+/* 基金直接权益与沿革 */
+.eq-panel>.bar,.eq-tools,.eq-tools label{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.eq-panel>.bar{justify-content:space-between}
+.eq-tools label,.eq-panel>.bar span,.eq-hint{color:#566c87;font-size:13px}
+.eq-hint{line-height:1.75;margin:10px 0 16px}
+.eq-panel td:last-child button+button{margin-left:10px}
+.eq-summary{padding:16px 18px;margin-bottom:18px;background:#f2f6fc;border-left:3px solid #195bc6;color:#425979}
+.eq-summary h3{margin:6px 0 10px;color:#122c50}
+.eq-summary b,.eq-delta,.eq-panel td b{color:#104e9d;font-variant-numeric:tabular-nums}
+#eq-preview{min-height:24px;font-weight:600}
+.eq-tools input{height:36px;border:1px solid #d4dfef;border-radius:6px;padding:0 10px;color:#1b3455;background:white;font:inherit}
+.eq-panel>.bar h3{margin:0;color:#172f50;font-size:16px}
+.eq-panel .tablewrap td{padding:13px 12px}
+.eq-panel .tablewrap td:nth-last-child(2){white-space:normal;overflow-wrap:anywhere;min-width:100px}
+.eq-key{display:none}
+@media(max-width:700px){
+ .eq-panel .tablewrap,.eq-panel .tablewrap table,.eq-panel .tablewrap tbody{display:block;width:100%;min-width:0;border:none;overflow:visible}
+ .eq-panel .tablewrap thead{display:none}
+ .eq-panel .tablewrap tr{display:block;border:1px solid #dce5f0;border-radius:8px;margin-top:12px;padding:6px 12px}
+ .eq-panel .tablewrap tr td{display:flex;align-items:baseline;justify-content:space-between;gap:10px;white-space:normal;border:none;min-width:0;padding:5px 0;text-align:right}
+ .eq-panel .eq-key{display:block;flex-shrink:0;color:#637589}
+ .eq-panel .eq-value{min-width:0;overflow-wrap:anywhere}
+ .eq-panel .eq-value button{white-space:normal;text-align:right;margin:0;padding:0}
+ .eq-panel .tablewrap tr td:first-child{padding:8px 0 10px;border-bottom:1px solid #e3ecf5;margin-bottom:5px}
+ .eq-panel .tablewrap tr td:first-child .eq-value{font-weight:600}
+ .eq-tools{width:100%;justify-content:space-between}
+ .eq-tools label{flex:1 0 100%;justify-content:space-between}
+ .eq-tools button{flex:1}
+}

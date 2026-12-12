@@ -133,6 +133,7 @@ def project(con,user):
             for r in db["notes"].get(target,{}).get(section,[]):
                 result=pick(r,keys)
                 if section in LINKS:
+                    if r.get("权益变更") and "权益比例（%）" in result:result["历史权益受限"]=True
                     linked=active.get(r.get("关联档案"))
                     if not linked or (linked["kind"]==PROJECT)!=(LINKS[section]=="项目名称"):continue
                     result.update(关联档案=linked["target"])

@@ -332,7 +332,10 @@ class NavigationTest(unittest.TestCase):
         self.button("子基金报送").click()
         expect(self.view.locator(".fl-body")).to_contain_text("已入账 6 / 8 支")
         self.button("持仓对比").click()
-        expect(self.view.locator(".fl-body")).to_contain_text("2 家发生变化")
+        expect(self.view.locator(".fl-body")).to_contain_text("4 家发生变化")
+        changes = self.view.locator(".fl-body summary")
+        expect(changes.filter(has_text="不再持有")).to_have_count(2)
+        expect(changes.filter(has_text="路径或权益变动")).to_have_count(2)
         self.button("收益贡献").click()
         expect(self.view.locator(".fl-body")).to_contain_text("可比路径 12 / 14")
         self.page.goto(self.base.replace("#", "?demo=1#") + quote("自管基金/自管基金0/文档资料/文档资料"))
@@ -349,6 +352,48 @@ class NavigationTest(unittest.TestCase):
         self.assertIn("三季度经营专题会", memo)
         self.assertIn("会议结果", memo)
         self.assertNotIn("[object Object]", memo)
+
+    def test_historical_ownership(self):
+        base = self.base.replace("#", "?demo=1#")
+        self.page.goto(base + quote("参股基金/参股基金2/基金投资情况/权益变更"))
+        row = self.view.locator(".eq-panel tbody tr").filter(has_text="辰屿微电").first
+        expect(row.locator("b")).to_have_text("9.23%")
+        self.view.locator("#eq-cut").fill("2025-12-16")
+        expect(row.locator("b")).to_have_text("10%")
+        self.button("回到今天").click()
+        row.get_by_text("登记变更").click()
+        form = self.page.locator("#dialogForm")
+        form.locator("[name=date]").fill("2026-10-10")
+        form.locator("[name=after]").fill("8.5")
+        form.locator("[name=basis]").fill("增资协议 TZ-121")
+        expect(form.locator("#eq-preview")).to_contain_text("-0.73 个百分点")
+        form.get_by_text("保存", exact=True).click()
+        expect(row.locator("b")).to_have_text("8.5%")
+        self.page.reload()
+        expect(row.locator("b")).to_have_text("8.5%")
+        self.view.locator("#eq-cut").fill("2026-09-30")
+        expect(row.locator("b")).to_have_text("9.23%")
+        self.button("按此日穿透").click()
+        path = self.view.locator(".fp-line").filter(has_text="辰屿微电").first
+        path.get_by_text("持仓详情",exact=True).click()
+        path.get_by_text("权益变更记录 · 1",exact=True).click()
+        expect(path).to_contain_text("第二轮增资协议")
+        expect(path).not_to_contain_text("TZ-121")
+        totals = self.page.evaluate("""()=>["2025-12-16","2025-12-17","2026-10-10"].map(date=>
+            investor.trace(db,db.自管基金[0],date).rows.find(x=>x.t?.id==='P6').total)""")
+        for actual, expected in zip(totals, [.005, .004615, .00425]):
+            self.assertAlmostEqual(actual, expected)
+        for q, rate, end in [("2025Q3","10%","2025-09-30"), ("2026Q3","9.23%","2026-09-30")]:
+            self.page.goto(base + quote("投资报告/参股基金2/母基金穿透报告/" + q))
+            expect(self.view).to_contain_text("持仓截至 " + end)
+            path = self.view.locator("tr").filter(has_text="辰屿微电股权投资项目").first
+            expect(path).to_contain_text(rate)
+            expect(path).to_contain_text("2,800")
+        self.page.goto(base + quote("投资报告/自管基金0/母基金穿透报告/2026Q3"))
+        change = self.view.locator("tr").filter(has_text="蓝湾海工").filter(has_text="部分转让").filter(has_text="9.23%")
+        expect(change).to_contain_text("6.46%")
+        expect(self.view.locator("tr").filter(has_text="不再持有")).to_have_count(2)
+        expect(self.view).to_contain_text("0.4615%")
 
     def test_mobile_category_and_menu(self):
         self.page.set_viewport_size({"width": 390, "height": 844})

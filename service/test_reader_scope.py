@@ -16,7 +16,7 @@ def seed(folder):
         data["参股基金"]=[dict(id="c",基金名称="hidden-child")]
         data["直投项目管理"]=[dict(id="p",项目名称="新能源项目",项目状态="项目出资",项目经理="hidden-project-manager")]
         data["notes"]["f"]={"已投子基金信息":[dict(id="child",关联档案="c",基金名称="hidden-child")],
-            "已投项目信息":[dict(id="link",关联档案="p",项目名称="hidden-old-name",**{"累计已投金额（万元）":320,"权益比例（%）":7})],
+            "已投项目信息":[dict(id="link",关联档案="p",项目名称="hidden-old-name",权益变更=[dict(date="2025-12-17",before=10,after=7,basis="hidden-agreement")],**{"累计已投金额（万元）":320,"权益比例（%）":7})],
             "文档资料":[dict(id="doc-0000000001",文件名称="授权文件.pdf"),dict(id="doc-0000000002",文件名称="hidden-doc.pdf")],
             "现金流":[dict(id="secret",备注="hidden-bank")]}
         data["notes"]["p"]={"财务情况":[dict(id="a",年度="2026",本年累计营业收入=310,本年累计净利润="hidden-profit",files=[dict(id="hidden-doc")])]}
@@ -67,7 +67,7 @@ def run(folder):
             session=call("/session.js",reader).decode()
             assert "hidden-" not in str(view)+session and "12345" not in session
             assert view["data"]["notes"]["p"]["财务情况"]==[dict(id="a",年度="2026",本年累计营业收入=310)]
-            assert view["data"]["notes"]["f"]["已投项目信息"]==[dict(id="link",关联档案="p",项目名称="新能源项目",**{"权益比例（%）":7})]
+            assert view["data"]["notes"]["f"]["已投项目信息"]==[dict(id="link",关联档案="p",项目名称="新能源项目",历史权益受限=True,**{"权益比例（%）":7})]
             assert call("/api/files/doc-0000000001",reader)==b"doc-0000000001"
             for path in ("history","accounts","audit","colleagues","files/doc-0000000002","portal","committee-members"):
                 call("/api/"+path,reader,status=403)

@@ -211,7 +211,7 @@ const quarterly=(()=>{
   projects=[...new Set(companies.flatMap(c=>[...c.projects]))];
   const percent=n=>n==null?"—":(n*100).toLocaleString("zh-CN",{maximumFractionDigits:6})+"%";
   summary=table(["底层企业","路径数","合计权益","穿透成本（万元）","行业"],companies.map(c=>[esc(c.p.企业全称||c.p.项目名称),c.paths.length,percent(c.total),fmt(c.exposure),esc(c.p.清科行业||"—")]));
-  detail=table(["季末持有路径","本层比例","穿透比例","折算金额（万元）","依据"],historical.rows.map(x=>[esc(x.names.join(" → ")),percent(x.part),percent(x.total),fmt(x.exposure),esc(x.warning||(x.approx?"含实缴估算":x.part==null?"比例缺失":"登记"))]));
+  detail=table(["季末持有路径","本层比例","穿透比例","折算金额（万元）","依据"],historical.rows.map(x=>[esc(x.names.join(" → ")),percent(x.part),percent(x.total),fmt(x.exposure),esc(x.warning||(x.approx?"含实缴估算":x.part==null?"比例缺失":x.basis))]));
   const notes=invalid.length?["有 "+invalid.length+" 条基金业绩季度无法识别，未纳入。"]:[];
   function point(i){
    const found=data.filter(n=>index(n.基金季度)===i);

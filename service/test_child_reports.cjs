@@ -86,3 +86,20 @@ d.settings.intake.push({id:"prior",target:"root",status:"待审核",submissions:
 assert.throws(()=>audit([flow]),/重复/);
 assert.deepEqual(intakeCore.flowTotals([flow,{type:"投资付款",amount:"20"},{type:"现金分红",amount:"0.000001"}]),["20","19.000001","0.000001","-0.999998"]);
 console.log("Quarter receipts: delayed exit, duplicate voucher, cutoffs, association and integer fen passed");
+
+// Changing a percentage must neither rewrite prior submissions nor add cost.
+{
+ const link={关联档案:"p",生效日期:"2025-01-01","权益比例（%）":10,"累计已投金额（万元）":200};
+ const data={自管基金:[root],直投项目管理:[{id:"p",企业全称:"测试企业"}],notes:{root:{已投项目信息:[link]}}};
+ const positions=period=>intakeCore.positions(data,{kind:"子基金",target:"root",period},"2026-12-01");
+ const change=b=>intakeCore.changeEquity(link,{date:"2025-10-01",after:8,type:"融资稀释",basis:"增资协议",...b},"经办人","2026-12-01");
+ for(const invalid of [{date:link.生效日期},{after:10},{after:12},{after:0},{after:101},{date:"2025-02-30"},{date:"2027-01-01"},{basis:" "}])
+  assert.throws(()=>change(invalid));
+ change({});
+ assert.throws(()=>change({after:6}));
+ change({date:"2026-04-20",after:6,type:"部分转让"});
+ for(const [q,share] of [["2025Q3","10"],["2025Q4","8"],["2026Q2","6"]])
+  assert.deepEqual(positions(q),[{name:"测试企业",code:"",share,cost:"200"}]);
+ assert.equal(intakeCore.equityAt(link,"2026-04-20"),"6");
+ assert.equal(link.权益变更.length,2);
+}

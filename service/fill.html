@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>季度填报 · 业达投资云</title>
+<style>body{margin:0;background:#f2f6fc;color:#19334d;font:15px/1.7 system-ui}main{max-width:620px;margin:5vh auto;background:white;padding:32px;border-radius:16px}small{color:#2867d7;font-weight:bold}h1{font-size:22px}input,textarea{display:block;width:100%;padding:10px;margin:5px 0 15px;box-sizing:border-box;border-radius:6px;border:1px solid #ccd9eb}button{background:#195bdb;color:white;border:none;border-radius:6px;padding:12px 25px}#msg{color:#9a461e}</style>
+<link rel="stylesheet" href="/intake-reader.css"><main><small>业达投资云　/　季度报送</small><h1 id="name">正在核验填报链接</h1><p id="info"></p><p role="alert" id="msg"></p><form hidden><div id="fields"></div><label>补充说明<textarea name="说明" maxlength="3000"></textarea></label><label>本次报送原件（选填，限 8 MB，重报时请重新选择）<input type="file" id="evidence" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label><button type="submit">确认提交</button></form></main>
+<script src="/document-reader.js"></script><script src="/intake-core.js"></script><script src="/intake-reader.js"></script><script>
+const token=location.hash.slice(1),form=document.querySelector("form"),get=k=>document.getElementById(k);
+async function call(action,values,upload){
+ const res=await fetch("/api/fill",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json","X-Workspace":"1","X-Intake-Key":token},body:JSON.stringify({token,action,values,upload})});
+ const data=await res.json();if(!res.ok)throw Error(data.error||"请检查填报链接");return data;
+}
+call("open").then(t=>{
+ get("name").textContent=t.name+" · "+t.period;
+ get("info").textContent="截止日 "+t.due+"。金额单位为人民币万元，人数单位为人。带 * 为必填项，提交后链接失效。";
+ get("msg").textContent=t.reason?"退回意见 · "+t.reason:"";
+ intakeCore.fields(t.kind).forEach((key,i)=>{
+  const label=document.createElement("label"),el=document.createElement("input");
+  el.type="number";el.step="any";el.name=key;el.required=i<(t.kind==="企业"?4:1);el.value=t.values?.[key]??"";
+  label.textContent=key+(el.required?" *":"");label.append(el);get("fields").append(label);
+ });
+ form.elements.namedItem("说明").value=t.values?.说明||"";
+ intakeReader.mount(get("evidence"),t);
+ form.hidden=false;
+ form.onsubmit=async e=>{e.preventDefault();const button=form.querySelector("button[type=submit]");button.disabled=true;
+ try{await call("submit",intakeCore.parse(t.kind,Object.fromEntries(new FormData(form))),await intakeCore.evidence(get("evidence").files[0]));form.remove();get("info").textContent="已提交，等待审核。";get("msg").textContent=""}
+ catch(err){get("msg").textContent=err.message;button.disabled=false}};
+}).catch(e=>{get("name").textContent="暂时无法填报";get("msg").textContent=e.message});
+</script></html>

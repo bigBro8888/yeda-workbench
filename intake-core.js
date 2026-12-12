@@ -1,0 +1,460 @@
+"use strict";
+const intakeCore=(()=>{
+ const fields=kind=>kind==="企业"?["本年累计营业收入","本年累计净利润","总资产","总负债","从业人数","本年累计纳税额","其中区内就业人数","其中区内缴纳税费"]:["期末净资产（万元）","估值损益（万元）","已实现损益（万元）","利息及其他收入（万元）","汇兑损益（万元）","费用及税金（万元）"];
+ const check=(ok,msg)=>{if(!ok)throw Error(msg)};
+ const qName=period=>period.slice(0,4)+"年 "+"一二三四"[Number(period[5])-1]+"季度";
+ function parse(kind,values){
+  const out={};
+  for(const key of fields(kind)){
+   const v=values?.[key];
+   if((v===undefined||v===null||v==="")&&fields(kind).indexOf(key)>=(kind==="企业"?4:1))continue;
+   check(["string","number"].includes(typeof v)&&String(v).trim()!==""&&Number.isFinite(+v)&&Math.abs(+v)<1e13,key+" 须填有效数字");
+   if(/总资产|总负债|人数|净资产|费用及税金/.test(key))check(+v>=0,key+" 不能为负");
+   if(key.endsWith("人数"))check(Number.isInteger(+v),"人数应为整数");
+   out[key]=String(+v);
+  }
+  if(kind==="企业"){
+   for(const [local,total] of [["其中区内就业人数","从业人数"],["其中区内缴纳税费","本年累计纳税额"]]){
+    if(out[local]!=null)check(+out[local]>=0&&out[total]!=null&&+out[local]<=+out[total],local+" 须为非负数且不超过已填报的"+total);
+   }
+  }
+  const note=values?.说明||"";check(typeof note==="string"&&note.length<=3000,"说明不能超过 3000 字");
+  return {...out,说明:note};
+ }
+ const quarterCode=n=>Math.floor(n/4)+"Q"+(n%4+1);
+ const quarterNo=key=>typeof key==="string"&&/^20\d{2}Q[1-4]$/.test(key)?Number(key.slice(0,4))*4+Number(key[5])-1:NaN;
+ const shift=(date,n)=>new Date(Date.parse(date)+86400000*n).toISOString().slice(0,10);
+ function calendar(period,days){
+  const q=quarterNo(period);
+  const close=new Date(Date.UTC(Math.floor(q/4),(q%4+1)*3,0)).toISOString().slice(0,10);
+  return {open:shift(close,1),due:shift(close,days)};
+ }
+ function alertFor(t,today){
+  if(!t.schedule||!["待填报","已退回"].includes(t.status))return "";
+  const left=(Date.parse(t.due)-Date.parse(today))/86400000;
+  if(left<0)return "逾期 "+(-left)+" 天";
+  if(left===0)return "今日截止";
+  return left<=t.lead?"距截止 "+left+" 天":"";
+ }
+ function runPlans(db,today,id){
+  const tasks=db.settings.intake??=[],plans=db.settings.intakePlans||[];
+  const targets=new Map([...db.自管基金,...db.参股基金,...db.直投项目管理].map(r=>[r.id,r]));
+  const present=new Set(tasks.map(t=>JSON.stringify([t.target,t.period])));
+  const log=(t,label)=>t.history.push({date:today,actor:"报送调度",label});
+  let count=0;
+  for(const plan of plans){
+   if(plan.paused)continue;
+   while(plan.next&&calendar(plan.next,plan.days).open<=today){
+    const period=plan.next,{due}=calendar(period,plan.days);
+    const result={period,date:today,created:0,skipped:[]};
+    for(const target of plan.targets){
+     const r=targets.get(target),project=db.直投项目管理.includes(r),key=JSON.stringify([target,period]);
+     const name=r?.企业全称||r?.项目名称||r?.基金名称||target;
+     const notes=db.notes[target]||{};
+     const exists=project?(notes.财务情况||[]).some(x=>x.报表类型==="季度报表"&&String(x.年度)===period.slice(0,4)&&x.期间===qName(period).split(" ")[1]):
+      (notes.基金估值||[]).some(x=>sameQuarter(x.定期估值季度,period))||(notes.定期报告||[]).some(x=>sameQuarter(String(x.报告年度)+x.报告季度,period));
+     const reason=!r?"档案缺失":r.项目状态==="全部退出"||["已清算","已退出","已注销"].includes(r.基金状态)?"已退出或终止":present.has(key)?"已有任务或已取消":exists?"已有同期数据":"";
+     if(reason){result.skipped.push({name,reason});continue}
+     const t={id:id+"-auto-"+count++,schedule:plan.id,lead:plan.lead,repeat:plan.repeat,target,kind:project?"企业":"子基金",name,manager:plan.owner,period,due,status:"待填报",history:[]};
+     log(t,"按计划创建 · "+plan.name);tasks.unshift(t);present.add(key);result.created++;
+    }
+    plan.runs.unshift(result);
+    plan.next=quarterNo(period)<quarterNo(plan.last)?quarterCode(quarterNo(period)+1):"";
+   }
+  }
+  for(const t of tasks){
+   const text=alertFor(t,today);
+   if(!text||t.alertDate===today)continue;
+   if(t.alertDate&&today<t.due)continue;
+   if(today>t.due&&t.alertDate>t.due&&shift(t.alertDate,t.repeat)>today)continue;
+   t.alertDate=today;
+   log(t,"站内提醒 · "+text+" · "+t.manager);
+  }
+ }
+ function sameQuarter(value,period){
+  return String(value||"").replace(/\s|年|第|季度|季|Q|[-/]/g,"").replace(/[一二三四]/g,k=>"一二三四".indexOf(k)+1)===period.replace("Q","");
+ }
+ function planAction(db,b,user,today,id){
+  const plans=db.settings.intakePlans??=[];
+  if(b.action==="cycleTick"){
+   check(user.system===true||user.local||user.role==="管理员","无调度权限");
+   runPlans(db,today,id);return;
+  }
+  check(["管理员","经办人"].includes(user.role),"无计划管理权限");
+  if(b.action==="cycleCreate"){
+   const start=quarterNo(b.first),last=quarterNo(b.last);
+   const current=Number(today.slice(0,4))*4+Math.floor((Number(today.slice(5,7))-1)/3);
+   check(Number.isInteger(start)&&start>=current-1&&last>=start&&last-start<12,"从最近已结束季度或之后开始，最多连续 12 季");
+   check(typeof b.name==="string"&&b.name.trim()&&b.name.length<=60,"请填写计划名称，最多 60 字");
+   check(user.local||user.people?.includes(b.owner),"请选择有效团队负责人");
+   check(Number.isInteger(b.days)&&b.days>=1&&b.days<=90&&Number.isInteger(b.lead)&&b.lead>=0&&b.lead<b.days&&Number.isInteger(b.repeat)&&b.repeat>=1&&b.repeat<=30,"请核对截止、提前提醒及逾期提醒天数");
+   check(Array.isArray(b.targets)&&b.targets.length&&b.targets.length<=500&&new Set(b.targets).size===b.targets.length,"请选择 1 至 500 个不同主体");
+   const ids=new Set([...db.直投项目管理,...db.自管基金,...db.参股基金].map(x=>x.id));
+   check(b.targets.every(k=>ids.has(k)),"主体档案不存在");
+   check(!plans.some(p=>p.next&&p.last>=b.first&&p.next<=b.last&&p.targets.some(k=>b.targets.includes(k))),"有主体在同一季度已配置采集计划，请核对已有计划");
+   plans.unshift({id,name:b.name.trim(),first:b.first,last:b.last,next:b.first,days:b.days,lead:b.lead,repeat:b.repeat,targets:b.targets,owner:user.local?user.name:b.owner,author:user.name,created:today,paused:false,runs:[]});
+  }else{
+   const p=plans.find(r=>r.id===b.id);
+   check(p&&p.next&&(p.author===user.name||user.role==="管理员"),"只有创建人或管理员可变更未结束的计划");
+   check(p.paused===(b.action==="cycleResume"),"计划状态已更新");
+   p.paused=!p.paused;
+   (p.history??=[]).push({actor:user.name,date:today,label:p.paused?"暂停":"恢复"});
+  }
+  runPlans(db,today,id);
+ }
+ // Approved manual entries keep their approval state. The remedy has a separate lifecycle.
+ const manualId=(target,row)=>"manual:"+JSON.stringify([target,row.id]);
+ const approvedRisk=row=>!!row.id&&!row.任务编号&&row.状态==="审批通过";
+ const riskState=row=>approvedRisk(row)?row.remedy?.status||"待分派":row.状态;
+ const openRisk=row=>!["已整改","已关闭","已解除","已完成","已解决","已销号"].includes(riskState(row));
+ function manualCases(db){
+  return db.直投项目管理.flatMap(p=>(db.notes[p.id]?.重大风险事项||[]).filter(approvedRisk).map(row=>({
+   id:manualId(p.id,row),target:p.id,risk:row.id,manual:row,remedy:row.remedy,
+   status:row.remedy?.status==="已销号"?"已完成":"整改中",name:p.企业全称||p.项目名称
+  })));
+ }
+ function salesTrend(db,p,today,minimum=0,end=null){
+  const last=end??(+today.slice(0,4)*4+Math.floor((+today.slice(5,7)-1)/3)-1);
+  const rows=db.notes[p.id]?.财务情况||[],period=quarterCode(last),points=[],sources=[];
+  const out={period,last,points,sources,minimum,signal:p.id+"/sales-series-"+period};
+  const read=i=>{
+   const key=quarterCode(i);
+   const found=rows.filter(r=>{
+    const m=String(r.期间||"").trim().match(/^(?:第|Q)?\s*([一二三四1-4])\s*(?:季度|季|Q)?$/i);
+    return r.报表类型==="季度报表"&&+r.年度===Math.floor(i/4)&&m&&"一二三四1234".indexOf(m[1])%4===i%4;
+   });
+   check(found.length===1,key+(found.length?" 存在多份财报":" 缺少季报"));
+   const r=found[0],v=r.本年累计营业收入;
+   check(r.币种&&(!out.currency||r.币种===out.currency),key+" 币种缺失或不一致");
+   check(["string","number"].includes(typeof v)&&String(v).trim()&&Number.isFinite(+v),key+" 营收缺失或无效");
+   out.currency=r.币种;
+   if(!sources.some(x=>x.period===key))sources.push({period:key,id:r.id,value:+v});
+   return +v;
+  };
+  try{
+   for(let i=last-2;i<=last;i++){
+    const v=read(i),prior=i%4?read(i-1):0,amount=+(v-prior).toFixed(8),prev=points.at(-1)?.amount;
+    check(Number.isFinite(amount),"单季营收超出范围");
+    points.push({quarter:quarterCode(i),amount,prior,cumulative:v,drop:prev>0?(prev-amount)/prev*100:null});
+   }
+   check(points[0].amount>0&&points[1].amount>0,"环比基数非正，暂不判断");
+   out.hit=points.slice(1).every(x=>x.drop>0&&x.drop+1e-9>=minimum);
+   out.text="单季营收"+(out.hit?"连续两季下降":"观察")+" · "+points.map(x=>x.quarter+" "+x.amount+(x.drop==null?"":"（环比"+(x.drop>0?"下降":"增长")+Math.abs(x.drop).toFixed(2)+"%）")).join(" → ")+" · "+out.currency+"万元";
+  }catch(e){out.reason=e.message}
+  return out;
+ }
+ function managed(db,status){
+  return ["项目出资","部分退出"].includes(status)||(db.settings?.customStages?.直投项目管理||[]).some(t=>t.name===status&&t.phase==="在管投后");
+ }
+ function salesScan(db,today){
+  const rule=db.settings.salesRule;
+  return db.直投项目管理.filter(p=>managed(db,p.项目状态)).map(p=>({p,...salesTrend(db,p,today,rule?.minimum??0)}));
+ }
+ function refreshSales(db,item,today){
+  const p=db.直投项目管理.find(p=>p.id===item.target);
+  if(!p||!managed(db,p.项目状态))return {reason:"项目已移出在管范围"};
+  return salesTrend(db,p,today,item.sales.minimum,item.sales.last);
+ }
+ function salesAction(db,b,user,today,id){
+  check(user.role==="管理员"||user.system===true&&b.action==="salesTick","仅管理员可配置或执行监测");
+  if(b.action==="salesRule"){
+   check(typeof b.enabled==="boolean"&&Number.isInteger(b.days)&&b.days>=1&&b.days<=90&&Number.isInteger(b.minimum)&&b.minimum>=0&&b.minimum<=100,"请核对下降比例与整改期限");
+   check(user.local?b.owner===user.name:user.people?.includes(b.owner),"请选择有效的负责人");
+   db.settings.salesRule={enabled:b.enabled,days:b.days,minimum:b.minimum,owner:b.owner,author:user.name,date:today};
+   return;
+  }
+  const rule=db.settings.salesRule;
+  if(!rule?.enabled)return;
+  check(user.local?rule.owner===user.name:user.people?.includes(rule.owner),"自动交办负责人已失效，请重新配置");
+  const items=db.settings.collaboration||[];
+  for(const {p, ...s} of salesScan(db,today)){
+   if(!s.hit||items.some(x=>x.target===p.id&&x.signal===s.signal))continue;
+   items.unshift({id:id+"-sales-"+items.length,signal:s.signal,kind:"直投项目管理",target:p.id,text:s.text+" · 请分析原因并提交整改措施",assignee:rule.owner,due:shift(today,rule.days),date:today,author:"营收监测",sales:s});
+   db.settings.collaboration=items;
+  }
+ }
+ function riskCases(db){
+  return [...manualCases(db),...(db.settings.intake||[]).filter(t=>t.risk),...(db.settings.collaboration||[]).filter(t=>t.signal)];
+ }
+ const flowTypes=["投资付款","退出回款","现金分红"];
+ function projectFlows(db,t,rows,today){
+  check(t.kind==="子基金"&&!t.exchange&&db.自管基金.some(f=>f.id===t.target),"仅自管基金可报送本机构流水");
+  check(Array.isArray(rows)&&rows.length>0&&rows.length<=300,"每期可报送 1 至 300 笔流水");
+  const end=calendar(t.period,0).open,start=calendar(quarterCode(quarterNo(t.period)-1),0).open;
+  check(today>=end,"季度尚未结束");
+  const refs=new Set();
+  for(const task of db.settings.intake||[]){
+   if(task.id===t.id||task.target!==t.target||!["待审核","已完成"].includes(task.status))continue;
+   for(const flow of task.submissions?.at(-1)?.flows||[])if(flow.ref)refs.add(flow.ref);
+  }
+  return rows.map((r,i)=>{
+   const line="第 "+(i+1)+" 笔";
+   check(typeof r.date==="string"&&/^\d{4}-\d\d-\d\d$/.test(r.date)&&r.date>=start&&r.date<end&&Number.isFinite(Date.parse(r.date))&&shift(r.date,0)===r.date,line+"日期须在报送季度内");
+   check(flowTypes.includes(r.type),line+"类型无效");
+   const ref=typeof r.ref==="string"?r.ref.trim().toUpperCase():"";
+   check(ref&&ref.length<=100&&!refs.has(ref)&&!/[\x00-\x1f]/.test(ref),line+"凭证编号缺失或重复");
+   refs.add(ref);
+   check(typeof r.amount==="string"&&/^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(r.amount)&&+r.amount>0,line+"金额须大于零，万元最多六位小数");
+   const matches=db.直投项目管理.filter(p=>p.id===r.project);
+   const links=(db.notes[t.target]?.已投项目信息||[]).filter(n=>n.关联档案===r.project&&n.生效日期&&n.生效日期<=r.date&&
+    (r.type!=="投资付款"||!n.失效日期||r.date<n.失效日期));
+   check(matches.length===1&&links.length>0,line+"缺少有效的本基金投资关系");
+   const p=matches[0],name=String(p.企业全称||p.项目名称||"").trim(),code=String(p.统一社会信用代码||"").trim().toUpperCase();
+   check(name&&name.length<=150&&!/[\x00-\x1f]/.test(name)&&(!code||/^[A-Z0-9]{18}$/.test(code)),line+"请核对企业名称及信用代码");
+   return {project:p.id,name,code,date:r.date,type:r.type,amount:r.amount,ref};
+  });
+ }
+ function flowTotals(rows){
+  const sums=flowTypes.map(()=>0n);
+  for(const x of rows){
+   const [a,b=""]=x.amount.split(".");
+   sums[flowTypes.indexOf(x.type)]+=BigInt(a+b.padEnd(6,"0"));
+  }
+  const show=n=>(n<0n?"-":"")+(n<0n?-n:n).toString().padStart(7,"0").replace(/(\d{6})$/,".$1").replace(/\.?0+$/,"");
+  return [...sums,sums[1]+sums[2]-sums[0]].map(show);
+ }
+ function positions(db,t,today){
+  check(t.kind==="子基金"&&db.自管基金.some(f=>f.id===t.target)&&!t.exchange,"仅本机构自管基金可附持仓");
+  const end=shift(calendar(t.period,0).open,-1);
+  check(end<today,"季度结束后才可附持仓");
+  const list=[],seen=new Set();
+  const valid=s=>typeof s==="string"&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&shift(s,0)===s;
+  for(const link of db.notes[t.target]?.已投项目信息||[]){
+   check(valid(link.生效日期)&&(!link.失效日期||(valid(link.失效日期)&&link.失效日期>link.生效日期)),"请先核对投资关系的生效与失效日期");
+   if(link.生效日期>end||link.失效日期&&link.失效日期<=end)continue;
+   const match=db.直投项目管理.filter(p=>p.id===link.关联档案);
+   check(match.length===1,"请先关联唯一的底层项目档案");
+   const p=match[0],name=String(p.企业全称||p.项目名称||"").trim(),code=String(p.统一社会信用代码||"").trim().toUpperCase();
+   check(name&&name.length<=150&&!/[\x00-\x1f]/.test(name)&&(!code||/^[0-9A-Z]{18}$/.test(code)),"请核对企业名称和统一社会信用代码");
+   check(!seen.has(code||name),"同一企业存在重复持仓，请核对");
+   seen.add(code||name);
+   const amount=(k,max)=>{
+    const s=String(link[k]??"").trim();
+    check(/^\d+(\.\d{1,10})?$/.test(s)&&s.length<=24&&+s<=max,"请核对 "+name+" 的"+k);
+    return s;
+   };
+   list.push({name,code,cost:amount("累计已投金额（万元）",1e12),share:amount("权益比例（%）",100)});
+  }
+  check(list.length>0&&list.length<=500,"可附 1 至 500 家季末直投企业");
+  return list;
+ }
+ function apply(db,b,user,today,id){
+  if(["salesRule","salesTick"].includes(b.action))return salesAction(db,b,user,today,id);
+  if(["stageFieldSave","stageFieldToggle"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./custom-fields.js"):customFields;
+   return engine.stageConfigure(db,b,user,today,id);
+  }
+  if(["fieldSave","fieldToggle"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./custom-fields.js"):customFields;
+   return engine.configure(db,b,user,today,id);
+  }
+  if(["clCreate","clSubmit","clReturn","clReview"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./clauses.js"):clauseBook;
+   return engine.apply(db,b,user,today,id);
+  }
+  if(["raiseNew","raiseFollow","raiseStop","raiseConvert","raiseAmend","raiseReview"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./fundraising.js"):fundraising;
+   return engine.apply(db,b,user,today,id);
+  }
+  if(["impactFile","impactTarget","impactApprove","impactReject"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./policy.js"):policyDesk;
+   return engine.apply(db,b,user,today,id);
+  }
+  if(b.action==="distribution"){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./waterfall.js"):waterfall;
+   return engine.apply(db,b,user,today,id);
+  }
+  if(["resAdd","resAssign","resSubmit","resReturn","resAccept","convene","vote","withdraw","ddCreate","ddAssign","ddSubmit","ddApprove","ddReturn"].includes(b.action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./committee.js"):committee;
+   return engine.apply(db,b,user,today,id);
+  }
+  const tasks=db.settings.intake??=[],actor=user.name,admin=user.role==="管理员",writer=admin||user.role==="经办人";
+  const action=b.action;
+  const log=(t,label)=>t.history.push({date:today,actor,label});
+  if(["cycleTick","cycleCreate","cyclePause","cycleResume"].includes(action))return planAction(db,b,user,today,id);
+  if(["riskAssign","riskSubmit","riskReturn","riskApprove"].includes(action)){
+   const t=tasks.find(x=>x.id===b.id&&x.risk)||manualCases(db).find(x=>x.id===b.id);
+   const item=t||(db.settings.collaboration||[]).find(x=>x.id===b.id&&x.signal);
+   check(item&&!item.closed&&(!t||t.status==="整改中"),"风险不存在或已销号");
+   const risk=t&&!t.manual&&db.notes[t.target]?.重大风险事项?.find(x=>x.id===t.risk&&x.任务编号===t.id);
+   check(!t||t.manual||risk,"风险档案缺失，请核对项目记录");
+   const valid=(s,max)=>typeof s==="string"&&s.trim()&&s.length<=max;
+   const flow=item.remedy??={owner:t?"":item.assignee,due:t?"":item.due,status:t?"待分派":"整改中",events:[]};
+   const event={actor,date:today,action};
+   if(action==="riskAssign"){
+    check(writer&&flow.status!=="待复核","只有经办人或管理员可分派尚未提交的整改");
+    check(user.local?b.owner===actor:user.people?.includes(b.owner),"请选择有效整改负责人");
+    check(/^20\d\d-\d\d-\d\d$/.test(b.due)&&Number.isFinite(Date.parse(b.due))&&new Date(b.due).toISOString().slice(0,10)===b.due&&b.due>=today,"请填写有效整改期限");
+    check(valid(b.reason,500),"请填写整改要求或调整原因");
+    Object.assign(event,{owner:b.owner,due:b.due,reason:b.reason.trim(),previousOwner:flow.owner,previousDue:flow.due});
+    Object.assign(flow,{owner:b.owner,due:b.due,status:"整改中"});
+    if(!t)Object.assign(item,{assignee:b.owner,due:b.due});
+    if(risk)Object.assign(risk,{整改负责人:b.owner,整改期限:b.due,状态:"整改中"});
+   }else if(action==="riskSubmit"){
+    check((user.local||flow.owner===actor)&&flow.owner&&["整改中","已退回"].includes(flow.status),"仅当前负责人可提交整改");
+    check(valid(b.reason,1000)&&valid(b.evidence,500),"请填写整改措施和可核验的凭证编号或依据");
+    if(item.sales)event.sales=refreshSales(db,item,today);
+    Object.assign(event,{reason:b.reason.trim(),evidence:b.evidence.trim(),files:b.files||[]});
+    for(const f of event.files){
+     const n=db.notes[item.target]??={};
+     (n.文档资料??=[]).unshift({id:f.id,任务编号:item.id,文件名称:f.name,类别:"风险整改",附件类型:f.name.split(".").pop().toUpperCase(),上传人:actor,上传时间:today});
+    }
+    flow.status="待复核";
+    if(risk)risk.状态="整改待复核";
+   }else{
+    const last=flow.events.at(-1);
+    check(flow.status==="待复核"&&last?.action==="riskSubmit"&&(admin||user.role==="审批人")&&(user.local||actor!==last.actor),"须由另一位审批人或管理员复核");
+    check(valid(b.reason,500),"请填写复核意见");
+    event.reason=b.reason.trim();
+    const ok=action==="riskApprove";
+    if(ok&&item.sales)check(JSON.stringify(last.sales)===JSON.stringify(refreshSales(db,item,today)),"提交后营收底稿有变，请退回重新核实");
+    flow.status=ok?"已销号":"已退回";
+    if(risk)risk.状态=ok?"已整改":"整改退回";
+    if(ok){
+     if(t){
+      t.status="已完成";
+      if(risk)Object.assign(risk,{整改结果:last.reason,整改依据:last.evidence,复核人:actor,复核意见:event.reason,销号日期:today});
+     }else Object.assign(item,{closed:today,result:last.reason});
+    }
+   }
+   flow.events.push(event);
+   if(t?.manual){
+    t.manual.remedy=flow;
+    (db.notes[t.target].变更记录??=[]).unshift({操作:"重大风险 · "+t.manual.风险内容+" · "+flow.status,填写人:actor,填写时间:today});
+   }else if(t)log(t,({riskAssign:"整改分派",riskSubmit:"提交整改",riskReturn:"退回整改",riskApprove:"复核销号"})[action]+" · "+event.reason);
+   return;
+  }
+  if(action==="projectReply"){
+   const n=(db.settings.collaboration||[]).find(x=>x.id===b.id&&x.kind==="直投项目管理"&&x.target===b.target);
+   check(n&&!n.signal&&db.直投项目管理.some(p=>p.id===b.target),"未找到本项目讨论");
+   check(writer||(user.role==="审批人"&&n.assignee===actor),"无权回复本讨论");
+   check(typeof b.text==="string"&&b.text.trim()&&b.text.length<=1500,"请填写 1 至 1500 字的回复");
+   (n.replies??=[]).push({id,author:actor,date:today,text:b.text.trim()});
+   return;
+  }
+  if(action==="comment"||action==="finish"){
+   const notes=db.settings.collaboration??=[];
+   const valid=(x,max)=>typeof x==="string"&&x.trim()&&x.length<=max;
+   if(action==="comment"){
+    check(writer&&["自管基金","参股基金","直投项目管理"].includes(b.kind)&&db[b.kind].some(x=>x.id===b.target),"无档案协作权限");
+    check(valid(b.text,1500),"请填写讨论内容");
+    check(b.assignee===""||(user.local?b.assignee===actor:user.people?.includes(b.assignee)),"请核对负责人");
+    if(b.assignee)check(/^\d{4}-\d\d-\d\d$/.test(b.due)&&new Date(b.due).toISOString().slice(0,10)===b.due&&b.due>=today,"请填写有效的截止日期");
+    if(b.signal)check(valid(b.signal,500)&&b.assignee&&!notes.some(x=>x.signal===b.signal&&x.target===b.target),"该线索已交办或负责人无效");
+    let trend;
+    if(b.signal&&b.signal.startsWith(b.target+"/sales-series-")){
+     const match=salesScan(db,today).find(x=>x.hit&&x.signal===b.signal&&x.p.id===b.target);
+     check(match&&b.kind==="直投项目管理","营收预警已变化");
+     const {p,...snapshot}=match;trend=snapshot;
+    }
+    notes.unshift({id,...(trend?{sales:trend}:{}),signal:b.signal||"",kind:b.kind,target:b.target,text:b.text,assignee:b.assignee,due:b.assignee?b.due:"",date:today,author:actor});
+   }else{
+    const n=notes.find(x=>x.id===b.id);
+    check(n&&!n.signal&&n.assignee===actor&&!n.closed&&valid(b.result,1000),"须由负责人填写处理结果");
+    n.closed=today;n.result=b.result;
+   }
+   return;
+  }
+  if(action==="claim"||action==="recognize"||action==="decline"){
+   const claims=db.settings.policyClaims??=[];
+  if(action==="claim"){
+    const f=[...db.自管基金,...db.参股基金].find(x=>x.id===b.fund);
+    const p=db.直投项目管理.find(x=>x.id===b.project);
+    check(writer&&f&&p,"请选择有效基金及项目");
+    check(typeof b.amount==="number"&&Number.isFinite(b.amount)&&b.amount>0&&b.amount<1e13,"请填写有效的返投金额");
+    for(const v of [b.region,b.evidence,b.basis])check(typeof v==="string"&&v.trim()&&v.length<=500,"请填写地区、依据及凭证编号");
+    check(!claims.some(x=>x.evidence===b.evidence.trim()&&x.status!=="已退回"),"该凭证已有申报，请核对重复认定");
+    claims.unshift({id,fund:f.id,project:p.id,amount:b.amount,region:b.region.trim(),evidence:b.evidence.trim(),basis:b.basis.trim(),author:actor,date:today,status:"待审核"});
+   }else{
+    const item=claims.find(x=>x.id===b.id);
+    check(item&&item.status==="待审核"&&(admin||user.role==="审批人")&&(user.local||actor!==item.author),"须由另一位审批人或管理员复核");
+    check(typeof b.reason==="string"&&b.reason.trim()&&b.reason.length<=500,"请填写认定意见");
+    Object.assign(item,{status:action==="recognize"?"已认定":"已退回",reason:b.reason,reviewer:actor,reviewed:today});
+   }
+   return;
+  }
+  if(action==="create"){
+   check(writer,"无下发权限");
+   check(/^20\d{2}Q[1-4]$/.test(b.period)&&/^\d{4}-\d\d-\d\d$/.test(b.due)&&b.due>=today&&new Date(b.due).toISOString().slice(0,10)===b.due,"请检查季度和截止日");
+   check(Array.isArray(b.targets)&&b.targets.length&&b.targets.length<=500,"请选择 1 至 500 个主体");
+   for(const [i,key] of b.targets.entries()){
+    const p=db.直投项目管理.find(r=>r.id===key),r=p||[...db.自管基金,...db.参股基金].find(r=>r.id===key);
+    check(r,"关联档案不存在");
+    check(!tasks.some(t=>t.target===key&&t.period===b.period&&t.status!=="已取消"),"同一主体的该季度任务已存在");
+    const t={id:id+"-"+i,target:key,kind:p?"企业":"子基金",name:r.企业全称||r.项目名称||r.基金名称,manager:r.项目经理||r.基金经理||actor,period:b.period,due:b.due,status:"待填报",history:[]};
+    log(t,"创建任务");tasks.unshift(t);
+   }
+   return;
+  }
+  const t=tasks.find(x=>x.id===b.id);check(t,"任务不存在");
+  const editable=["待填报","已退回"].includes(t.status);
+  if(action==="submit"){
+   check(editable&&(writer||user.role==="外部填报"),"当前任务不可填报");
+   if(!t.submissions && t.values)t.submissions=[{actor:t.submitter,values:t.values,reason:t.reason,files:[]}];
+   t.values=parse(t.kind,b.values);t.status="待审核";t.submitter=actor;
+   delete t.reason;
+   t.files=b.files||[];
+   const submission={date:today,actor,values:t.values,files:t.files};
+   if(b.flows!==undefined){
+    check(writer,"仅内部成员可附流水");
+    submission.flows=projectFlows(db,t,b.flows,today);
+   }
+   if(b.attachPositions===true){
+    check(writer,"仅内部人员可附持仓");
+    submission.positions=positions(db,t,today);
+   }
+   (t.submissions??=[]).push(submission);
+  }else if(action==="remind"||action==="cancel"){
+   check(editable&&writer,"当前任务不可操作");
+   if(action==="cancel")t.status="已取消";else t.reminded=today;
+  }else{
+   check(t.status==="待审核"&&(admin||user.role==="审批人")&&(user.local||t.submitter!==actor),"需由其他审批人或管理员审核");
+   if(action==="reject"){
+    check(typeof b.reason==="string"&&b.reason.trim()&&b.reason.length<=500,"请填写退回原因");
+    if(t.submissions?.length)Object.assign(t.submissions.at(-1),{reason:b.reason,reviewer:actor,reviewDate:today});
+    t.reason=b.reason;t.status="已退回";
+   }else{
+    check(action==="approve","操作无效");
+    const company=t.kind==="企业",v=t.values,year=t.period.slice(0,4),term=qName(t.period).split(" ")[1];
+    check((company?db.直投项目管理:[...db.自管基金,...db.参股基金]).some(r=>r.id===t.target),"主体档案已删除");
+    const n=db.notes[t.target]??={},entry={id,任务编号:t.id,填写人:t.submitter,填写时间:today,...v,files:t.files||[]};
+    for(const file of entry.files)(n.文档资料??=[]).unshift({id:file.id,任务编号:t.id,文件名称:file.name,类别:"季度报送",附件类型:file.name.split(".").pop().toUpperCase(),上传人:t.submitter,上传时间:t.submissions.at(-1).date});
+    if(t.submissions?.length)Object.assign(t.submissions.at(-1),{approved:true,reviewer:actor,reviewDate:today});
+    t.status="已完成";t.reviewer=actor;
+    if(company){
+     const list=n.财务情况??=[];
+     check(!list.some(r=>String(r.年度)===year&&r.期间===term&&r.报表类型==="季度报表"),"已有同期财报，请核对原记录，不能重复入账");
+     list.unshift({...entry,就业人数:v.从业人数??"",缴纳税费:v.本年累计纳税额??"",报表类型:"季度报表",报表期间:qName(t.period),年度:year,期间:term,币种:"人民币",所有者权益:String(v.总资产-v.总负债),资产负债率:+v.总资产?String(100*v.总负债/v.总资产):""});
+     const flags=[];
+     if(+v.本年累计净利润<0)flags.push("累计净利润为负");
+     if(+v.总负债>+v.总资产)flags.push("负债超过资产");
+     if(flags.length){
+      t.risk=id+"-risk";t.status="整改中";
+      (n.重大风险事项??=[]).unshift({id:t.risk,风险级别:+v.总负债>+v.总资产?"高":"中",风险类型:"财务",发生日期:today,创建人:actor,创建日期:today,风险内容:t.period+" · "+flags.join("、"),状态:"待整改",任务编号:t.id});
+     }
+    }else{
+     const list=n.基金估值??=[];
+     const q=t.period[5],match=x=>String(x||"").replace(/\s|年|第|季度|季|Q|[-/]/g,"").replace(/[一二三四]/g,k=>"一二三四".indexOf(k)+1)===year+q;
+     check(!list.some(r=>match(r.定期估值季度))&&!(n.定期报告||[]).some(r=>match(String(r.报告年度)+r.报告季度)),"已有同期估值或定期报告，不能重复入账");
+     list.unshift({...entry,定期估值季度:t.period});
+     (n.定期报告??=[]).unshift({id:id+"-doc",报告年度:year,报告季度:term,报告分类:"季报",上传日期:today,报告名称:t.name+" "+t.period,任务编号:t.id,files:entry.files});
+    }
+    (n.变更记录??=[]).unshift({操作:t.period+" 报送审核入账",填写人:actor,填写时间:today});
+   }
+  }
+  log(t,({submit:"提交",approve:"审核入账",reject:"退回",remind:"登记催办",cancel:"取消"})[action]+(action==="reject"?" · "+b.reason:""));
+ }
+ async function evidence(file){
+  if(!file)return;
+  if(!file.size||file.size>8388608||!/[.](pdf|xlsx|png|jpe?g)$/i.test(file.name))throw Error("请上传 8 MB 以内的 PDF、XLSX、PNG 或 JPG 原件");
+  const base64=await new Promise((resolve,reject)=>{
+   const reader=new FileReader();
+   reader.onload=()=>resolve(reader.result.split(",")[1]);
+   reader.onerror=()=>reject(Error("无法读取原件"));
+   reader.readAsDataURL(file);
+  });
+  return {name:file.name,base64};
+ }
+ return {flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+})();
+if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

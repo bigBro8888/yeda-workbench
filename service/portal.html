@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>授权查阅 · 业达投资云</title>
+<style>body{margin:0;background:#f3f6fc;font:15px/1.7 system-ui;color:#19314a}header{background:#153556;color:white;padding:24px 6%}main{margin:30px auto;width:90%;max-width:950px}button{float:right;margin:0 5px;border:0;border-radius:5px;padding:8px 12px;cursor:pointer}article{background:white;border:1px solid #dfe7f2;padding:24px;border-radius:16px;margin:18px 0;break-inside:avoid}h2{margin:8px 0}small,dt{color:#5d7290}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}dd{margin:0;font-weight:600}a{display:block;padding:8px 0;color:#185bcc}*{overflow-wrap:anywhere}@media print{button{display:none}header{color:#133351}}</style>
+<header><button id="logout">退出</button><button id="print">打印 / PDF</button>业达投资云　·　授权查阅</header><main id="root">正在读取授权…</main>
+<script>
+const root=document.getElementById("root");
+function el(parent,tag,text){const x=document.createElement(tag);if(text!=null)x.textContent=text;parent.append(x);return x}
+function fields(p,data){const dl=el(p,"dl");for(const [k,v] of Object.entries(data)){const div=el(dl,"div");el(div,"dt",k);el(div,"dd",v===""?"—":v)}}
+async function load(){
+ const response=await fetch("/api/portal",{cache:"no-store"});
+ if(!response.ok){root.textContent="查阅权限已失效，请重新登录。";return}
+ const {name,items}=await response.json();root.replaceChildren();el(root,"h1",name+" 的授权资料");
+ if(!items.length)el(root,"p","暂无可查阅资料，请联系授权管理员。");
+ for(const item of items){
+  const section=el(root,"article");el(section,"small",item.kind+"　·　授权于 "+item.at);el(section,"h2",item.title);fields(section,item.fields);
+  if(item.investor){el(section,"h3","我的出资");fields(section,item.investor);el(section,"h3","已核销收付记录");el(section,"small","仅展示有明确投资人编号的财务回单，历史未匹配流水需另行核对。");for(const x of item.payments)fields(section,x)}
+  if(item.reports?.length)el(section,"h3","已签发的个人报告");
+  for(const r of item.reports||[]){
+   const block=el(section,"div"),button=el(block,"button","查看报告");
+   el(block,"p",r.title);el(block,"small","签发于 "+r.reviewed+" · 校验码 "+r.digest.slice(0,16));
+   const receipt=el(block,"p"),ack=el(block,"button","确认收悉");
+   ack.hidden=true;ack.style.cssText="background:#195bc0;color:white;float:none;margin:8px 0";
+   receipt.setAttribute("role","status");
+   receipt.textContent=r.confirmed?"已确认收悉 · "+r.confirmed:"打开报告后可确认收悉。收悉仅表示收到该版本，不代表认可报告内容。";
+   ack.onclick=async()=>{
+    if(!confirm("确认已收到《"+r.title+"》此版本？此操作将记录账号和时间，仅表示收悉。"))return;
+    ack.disabled=true;
+    try{
+     const response=await fetch("/api/portal/ack/"+encodeURIComponent(r.id),{method:"POST",headers:{"Content-Type":"application/json","X-Workspace":"1"},body:JSON.stringify({digest:r.digest,received:true})});
+     if(response.status===403||response.status===401){await load();return}
+     if(!response.ok)throw Error("确认失败，请刷新并重新打开报告。");
+     const result=await response.json();
+     r.confirmed=result.confirmed;
+     receipt.textContent="已确认收悉 · "+r.confirmed;ack.hidden=true;
+    }catch(err){receipt.textContent="未能核实确认结果，请刷新或重试。"}finally{ack.disabled=false}
+   };
+   button.onclick=async()=>{
+    const existing=block.querySelector("iframe");
+    if(existing){existing.remove();ack.hidden=true;button.textContent="查看报告";return}
+    button.disabled=true;
+    try{
+     const response=await fetch("/api/portal/report/"+encodeURIComponent(r.id),{cache:"no-store"});
+     if(!response.ok)throw Error("该报告不可用，请刷新授权资料");
+     const payload=await response.json(),frame=el(block,"iframe");
+     frame.title=r.title;frame.setAttribute("sandbox","");frame.style.cssText="display:block;width:100%;height:65vh;border:1px solid #d2deea";
+     frame.srcdoc=`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">`+payload.html;
+     button.textContent="收起报告";ack.hidden=!!r.confirmed;
+    }catch(err){el(block,"p",err.message)}finally{button.disabled=false}
+   };
+  }
+  if(item.docs.length)el(section,"h3","可下载附件");
+  for(const f of item.docs)el(section,"a",f.文件名称).href="/api/files/"+encodeURIComponent(f.id);
+ }
+}
+document.getElementById("print").onclick=()=>window.print();
+document.getElementById("logout").onclick=async()=>{const r=await fetch("/api/logout",{method:"POST",headers:{"X-Workspace":"1"},body:"{}"});if(r.ok)location.replace("/")};
+window.addEventListener("pageshow",()=>load().catch(()=>root.textContent="加载失败，请刷新。"));
+</script></html>

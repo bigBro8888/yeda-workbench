@@ -71,6 +71,7 @@ function dateFacet(k) {
  return '<label>'+k+'：<input type="date" aria-label="'+k+'开始" name="facet-'+k+'开始" value="'+esc(facets[k+"开始"])+'"></label><label>至<input type="date" aria-label="'+k+'结束" name="facet-'+k+'结束" value="'+esc(facets[k+"结束"])+'"></label>';
 }
 function facetMatches(r,k,v) {
+ if(k.startsWith("cf_"))return customFields.match(r,k,v);
  if(!v)return true;
  if(k.endsWith("日期开始")||k.endsWith("日期结束")){
   const date=String(r[k.slice(0,-2)]||"").slice(0,10);

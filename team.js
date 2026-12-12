@@ -1,5 +1,6 @@
 "use strict";
 const team=window.teamSession||null;
+const scopedReader=()=>team?.user.role==="范围只读";
 const actor=()=>team?.user.name||"演示用户";
 const writable=()=>!team||["经办人","管理员"].includes(team.user.role);
 let teamBusy=false;
@@ -36,10 +37,11 @@ if(team){
  let checking=false;
  const idleHome=()=>document.visibilityState==="visible" && page==="首页" && !teamBusy && !$("#modal").open;
  async function checkDashboard(){
-  if(checking||!idleHome())return;
+  if(checking||(!idleHome()&&!scopedReader()))return;
   checking=true;
   try{
    const revision=team.revision,latest=await teamRequest("revision");
+   if(scopedReader()&&(latest.scopeVersion!==team.scopeVersion||latest.revision!==revision)){location.reload();return}
    if(latest.revision>revision && idleHome() && team.revision===revision){
     const snapshot=await teamRequest("state");
     if(idleHome() && team.revision===revision){
@@ -51,20 +53,20 @@ if(team){
  setInterval(checkDashboard,15000);
  window.addEventListener("focus",checkDashboard);
 }
-async function transition(action,target){
+async function transition(action,target,materials=[]){
  try{
-  await sharedSave("workflow",action==="submit"?{action,module:page,owner:rid,section:sub,entry:target}:{action,task:target});
+  await sharedSave("workflow",action==="submit"?{action,module:page,owner:rid,section:sub,entry:target,materials}:{action,task:target,comment:$("#ap-comment")?.value||""});
   if($("#modal").open)$("#modal").close();
   render();notice(action==="submit"?"申请已提交":"审批结果已保存");
  }catch(error){showFailure(error)}
 }
 function canReview(job){
- return job.type==="我的待办"&&(!team||(["管理员","审批人"].includes(team.user.role)&&job.person!==actor()));
+ return job.type==="我的待办"&&(!team||(["管理员","审批人"].includes(team.user.role)&&job.person!==actor()&&(!job.route||approvalDesk.pending(job).includes(actor()))));
 }
 function myJob(job){
  if(!team)return job.type===work||work==="我的申请";
  if(work==="我的申请")return job.person===actor();
- if(work==="我的已办")return job.reviewer===actor();
+ if(work==="我的已办")return job.reviewer===actor()||job.votes?.some(v=>v.actor===actor());
  return work==="我的待办"&&canReview(job);
 }
 async function sharedFileStore(operation){
@@ -82,6 +84,12 @@ async function sharedFileStore(operation){
 }
 function teamControls(){
  if(!team)return;
+ if(scopedReader()){
+  const banner=document.createElement("div");banner.className="scope-info";
+  banner.innerHTML='范围只读 · 当前统计仅涵盖授权档案和字段，未开放的数据不代表零。 '+btn("授权签发报告","rs-archive","","link");
+  $("#view").prepend(banner);
+  document.querySelectorAll('#view [data-a^="rs-"]').forEach(b=>{if(["rs-save","rs-plans","rs-schedule","rs-ai"].includes(b.dataset.a))b.hidden=true});
+ }
  const name=$("#identity");name.textContent=actor()+" · "+team.user.role;
  if(!writable()){
   const actions=["new","edit","remove","editNote","removeNote","addNote","submitStage","stock","editChange","admit","follow","terminate","applyQuote","saveTemplate","proposalNew"];
@@ -94,15 +102,16 @@ function safeLink(url,label){
  return esc(label)
 }
 function teamHub(){
- const actions=btn("同步最新业务数据","syncTeam")+btn("退出登录","logoutTeam");
+ const fs=team.feishuLogin;
+ const actions=btn("同步最新业务数据","syncTeam")+(fs?.bound||fs?.enabled?btn(fs.bound?"解除飞书绑定":"绑定飞书登录","feishuAccount"):"")+btn("退出登录","logoutTeam");
  const admin=team.user.role==="管理员";
  modal("团队工作区",kv({当前用户:actor(),角色:team.user.role,数据版本:team.revision},["当前用户","角色","数据版本"])+'<div class="queryline">'+actions+'</div>'+
- (admin?'<div class="queryline">'+btn("成员与角色","members")+btn("操作记录","auditTeam")+btn("披露采集与推送","scheduleTeam")+'</div>':""));
+ (admin?'<div class="queryline">'+btn("成员与角色","members")+btn("操作记录","auditTeam")+btn("披露采集与推送","scheduleTeam")+btn("飞书工作提醒","botPreview")+'</div>':""));
 }
 async function members(){
  const users=await teamRequest("accounts");
- modal("成员与角色",table(["用户名","角色"],users.map(r=>[esc(r.name),esc(r.role)]))+
- '<h3>新建成员</h3><div class="fields">'+input("用户名","",null,true)+'<label>初始密码<input name="密码" type="password" minlength="10" autocomplete="new-password"></label>'+input("成员角色","经办人",["经办人","审批人","财务","只读","管理员"])+'</div>'+btn("创建成员","createMember","","primary"));
+ modal("成员与角色",table(["用户名","角色","范围"],users.map(r=>[esc(r.name),esc(r.role),r.role==="授权查阅"?portalAdmin.action("配置授权","open",r.name):r.role==="范围只读"?readerAdmin.act("配置访问范围","open",r.name):r.role==="只读"?"内部全库 "+readerAdmin.act("转为范围只读","restrict",r.name):"内部全库"]))+
+ '<h3>新建成员</h3><div class="fields">'+input("用户名","",null,true)+'<label>初始密码<input name="密码" type="password" minlength="10" autocomplete="new-password"></label>'+input("成员角色","经办人",["经办人","审批人","财务","范围只读","只读","授权查阅","管理员"])+'</div>'+btn("创建成员","createMember","","primary"));
 }
 async function scheduleTeam(){
  const cfg=db.settings.disclosureSchedule||{targets:[],at:"18:00"};
@@ -118,11 +127,36 @@ document.addEventListener("click",async e=>{
  const a=el.dataset.a;
  try{
   if(a==="identity"){if(team)teamHub();else modal("浏览器演示",'<p>业务数据保存在当前浏览器。团队版支持独立账号、共享附件与跨人审批。</p>');return}
+  if(a==="feishuAccount"){
+   const fs=team.feishuLogin;
+   return modal(fs.bound?"解除飞书绑定":"绑定飞书登录",'<p>'+esc(actor())+' · '+(fs.bound?(fs.active?"":"当前绑定的应用或企业配置已变化。")+"解除后将退出其他所有设备，仍可使用团队密码登录。":"验证当前团队密码后前往飞书授权。请使用本人所在企业的飞书账号，授权成功后将绑定到当前账号。")+'</p><label>当前团队密码<input type="password" autocomplete="current-password" id="team-bind-pass" maxlength="256"></label>'+btn(fs.bound?"确认解绑并退出其他设备":"验证并前往飞书","feishuProceed","","primary"));
+  }
+  if(a==="feishuProceed"){
+   const field=$("#team-bind-pass"),password=field.value;
+   if(!password)throw Error("请输入当前团队密码");
+   field.value="";el.disabled=true;
+   try{
+    const bound=team.feishuLogin.bound;
+    const result=await teamRequest("auth/feishu/"+(bound?"unlink":"bind"),{account:actor(),password});
+    if(bound)location.reload();else location.assign(result.url);
+   }finally{el.disabled=false}
+   return;
+  }
   if(a==="syncTeam"){await refreshTeam();$("#modal").close();notice("数据已同步")}
   if(a==="logoutTeam"){await teamRequest("logout",{});sessionStorage.removeItem("team.dialogs."+actor());sessionStorage.removeItem("equity.agent."+actor());location.reload()}
   if(a==="members")await members();
   if(a==="createMember"){const f=el.form;await teamRequest("accounts",{name:f.elements.用户名.value,password:f.elements.密码.value,role:f.elements.成员角色.value});await members()}
   if(a==="auditTeam"){const logs=await teamRequest("audit");modal("操作记录",table(["时间","操作人","操作","业务对象"],logs.map(x=>[x.at,x.actor,x.event,x.subject].map(esc))))}
+  if(a==="botPreview"){
+   const cfg=await teamRequest("feishu",{action:"preview"});
+   modal("飞书群工作提醒",'<p>目标群 · '+esc(cfg.label)+'</p><p>每日汇总仅包含任务数量。无事项时不发送，失败后当天不自动重试。</p><pre style="white-space:pre-wrap">'+esc(cfg.text||"今日暂无提醒")+'</pre><label>每日检查起始小时（服务器本地时间）<input type="number" id="bot-hour" min="0" max="23" value="'+cfg.hour+'"></label><label><input type="checkbox" id="bot-enabled" '+(cfg.enabled?"checked":"")+" "+(cfg.ready?"":"disabled")+'> 允许向该群发送每日汇总</label>'+btn("保存提醒设置","botSave",cfg.key,"primary")+table(["最近检查时间","投递状态"],cfg.last.map(r=>[esc(r.at),esc(r.status)])));
+  }
+  if(a==="botSave"){
+   const enabled=$("#bot-enabled").checked;
+   if(enabled&&!confirm("确认开启向上方目标群每日发送任务数量汇总？"))return;
+   await teamRequest("feishu",{action:"save",enabled,key:el.dataset.v,hour:$("#bot-hour").valueAsNumber});
+   $("#modal").close();notice("提醒设置已保存");
+  }
   if(a==="scheduleTeam")await scheduleTeam();
   if(a==="saveSchedule"){
    const f=el.form,targets=f.elements.targets.value.trim().split(/\r?\n/).filter(Boolean).map(line=>{const match=line.trim().match(/^(listed|neeq)\s+(\d{6})$/);if(!match)throw Error("证券代码格式示例：listed 600000");return {market:match[1],code:match[2]}});

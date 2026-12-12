@@ -1,5 +1,6 @@
 """Outbound connectors use operator-configured destinations; credentials stay on the server."""
 import json
+import reporting,feishu,watch,intake
 import os
 import smtplib
 import ssl
@@ -14,7 +15,7 @@ from store import Problem, require, connect, timestamp, encoded, state, commit
 
 
 def enabled():
-    return {"company":all(os.getenv(k) for k in ("QCC_APP_KEY","QCC_SECRET_KEY")),
+    return {"watch":watch.configured(),"company":all(os.getenv(k) for k in ("QCC_APP_KEY","QCC_SECRET_KEY")),
             "quotes":bool(os.getenv("YEDA_QUOTE_URL")), "model":all(os.getenv(k) for k in ("YEDA_MODEL_URL","YEDA_MODEL_KEY","YEDA_MODEL")),
             "mail":all(os.getenv(k) for k in ("YEDA_SMTP_HOST","YEDA_MAIL_FROM","YEDA_MAIL_TO"))}
 
@@ -53,13 +54,16 @@ def stock_quote(code):
     return {"code":code,"price":value,"asof":str(item["asof"])}
 
 
-def email_report(text):
-    require(enabled()["mail"],"尚未配置邮件服务器和收件人",503)
+def email_report(text,attachment=None,recipient=None):
+    require((recipient and attachment) or enabled()["mail"],"尚未配置邮件服务器和收件人",503)
     msg=EmailMessage()
     msg["From"]=os.environ["YEDA_MAIL_FROM"]
-    msg["To"]=os.environ["YEDA_MAIL_TO"]
+    msg["To"]=recipient or os.environ["YEDA_MAIL_TO"]
     msg["Subject"]="投资工作区 · 定时披露汇总 "+date.today().isoformat()
     msg.set_content(text)
+    if attachment:
+        msg.replace_header("Subject","业达投资云 · 已签发季报")
+        msg.add_attachment(attachment.encode(),maintype="text",subtype="html",filename="quarterly-report.html")
     with smtplib.SMTP_SSL(os.environ["YEDA_SMTP_HOST"],int(os.getenv("YEDA_SMTP_PORT","465")),context=ssl.create_default_context(),timeout=25) as mail:
         if os.getenv("YEDA_SMTP_USER"):mail.login(os.environ["YEDA_SMTP_USER"],os.environ["YEDA_SMTP_PASSWORD"])
         mail.send_message(msg)
@@ -102,7 +106,43 @@ def collect(directory, actor):
 
 
 def scheduler(server):
+    last_check=None
     while not server.stop.wait(30):
+        hour=datetime.now().strftime("%Y%m%d%H")
+        if last_check!=hour:
+            last_check=hour
+            try:
+                intake.tick(server.directory)
+            except Exception:
+                with connect(server.directory) as con:
+                    con.execute("insert into runs(kind,subject,status,detail,at) values('季度报送','系统','失败','请检查报送计划和 Node.js 环境',?)",(timestamp(),))
+            try:
+                import fund_exchange
+                fund_exchange.tick(server.directory)
+            except Exception:
+                with connect(server.directory) as con:
+                    con.execute("insert into runs(kind,subject,status,detail,at) values('机构互联','系统','失败','请检查机构连接设置',?)",(timestamp(),))
+            try:
+                intake.sales_tick(server.directory)
+            except Exception:
+                with connect(server.directory) as con:
+                    con.execute("insert into runs(kind,subject,status,detail,at) values('营收监测','系统','失败','请核对自动交办负责人和服务环境',?)",(timestamp(),))
+            if watch.configured() and os.getenv("YEDA_WATCH_HOURLY")=="1":
+                try:
+                    watch.sync(server.directory,"定时监测",external)
+                except Exception:
+                    with connect(server.directory) as con:
+                        con.execute("insert into runs(kind,subject,status,detail,at) values('风险源同步','系统','失败','请检查配置及数据格式',?)",(timestamp(),))
+            try:
+                feishu.tick(server.directory,external)
+            except Exception:
+                with connect(server.directory) as con:
+                    con.execute("insert into runs(kind,subject,status,detail,at) values('飞书每日汇总','系统','失败','请检查群机器人配置',?)",(timestamp(),))
+            try:
+                reporting.tick(server.directory,email_report)
+            except Exception:
+                with connect(server.directory) as con:
+                    con.execute("insert into runs(kind,subject,status,detail,at) values('季报调度','系统','失败','请检查配置',?)",(timestamp(),))
         try:
             with connect(server.directory) as con:
                 cfg=state(con)["data"]["settings"].get("disclosureSchedule",{})

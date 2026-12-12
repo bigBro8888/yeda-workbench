@@ -1,5 +1,8 @@
 """Run the equity workspace on a local computer or behind a TLS reverse proxy."""
 import argparse
+from store import configure_route
+import reader_scope, boards, report_drafts, feishu_login
+import fund_exchange, intake_files, reporting, intake, portal, feishu, watch
 import hashlib
 import io
 import json
@@ -18,7 +21,7 @@ from urllib.parse import unquote,urlsplit
 
 from store import (Problem,require,initialize,connect,create_account,authenticate,encoded,
                    state,checked_save,workflow,confirm_receipt,commit,timestamp)
-from integrations import enabled,model_answer,stock_quote,company,collect,scheduler
+from integrations import external,enabled,model_answer,stock_quote,company,collect,scheduler
 
 ROOT=Path(__file__).resolve().parent.parent
 MAX_FILE=300*1024*1024
@@ -61,17 +64,73 @@ class Handler(BaseHTTPRequestHandler):
         secure="; Secure" if self.server.origin.startswith("https://") else ""
         return f"yeda_session={value}; Max-Age={seconds}; HttpOnly; Path=/; SameSite=Strict"+secure
 
+    def check_password(self,con,name,password):
+        ip=self.client_address[0];now=int(time.time())
+        row=con.execute("select * from attempts where origin=?",(ip,)).fetchone()
+        require(not row or now-row["since"]>=300 or row["failures"]<15,"尝试过于频繁，稍后再试",429)
+        try:authenticate(con,name,password)
+        except Problem:
+            start=row["since"] if row and now-row["since"]<300 else now
+            failures=row["failures"]+1 if row and start==row["since"] else 1
+            con.execute("insert or replace into attempts values(?,?,?)",(ip,start,failures));con.commit();raise
+        con.execute("delete from attempts where origin=?",(ip,))
+
+    def start_session(self,con,name):
+        token=secrets.token_urlsafe(32)
+        con.execute("delete from sessions where expires<=?",(time.time(),))
+        con.execute("insert into sessions values(?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),name.strip(),time.time()+28800))
+        con.commit()
+        return self.reply({"ok":True},extra={"Set-Cookie":self.session_cookie(token,28800)})
+
+    def feishu_auth(self,con,user,resource):
+        body=json.loads(self.incoming(6000))
+        require(isinstance(body,dict),"请求无效")
+        origin=self.server.origin
+        if resource=="/api/auth/feishu/finish":
+            cookies=SimpleCookie(self.headers.get("Cookie",""))
+            browser=cookies["yeda_oauth"].value if "yeda_oauth" in cookies else ""
+            name=feishu_login.finish(con,origin,user,self.session_hash,browser,body)
+            if name:return self.start_session(con,name)
+            con.commit()
+            return self.reply({"bound":True})
+        require(resource in ("/api/auth/feishu/login","/api/auth/feishu/bind","/api/auth/feishu/unlink"),"无此资源",404)
+        con.execute("begin immediate")
+        if resource.endswith("/login"):
+            require(not user,"已登录，请先退出",409)
+        else:
+            require(feishu_login.internal(user) and user["name"]==body.get("account"),"请先使用内部账号登录",403)
+            self.check_password(con,user["name"],body.get("password"))
+            if resource.endswith("/unlink"):
+                feishu_login.unlink(con,user,self.session_hash)
+                con.commit()
+                return self.reply({"ok":True})
+        url,nonce=feishu_login.begin(con,origin,user,self.session_hash)
+        con.commit()
+        cookie="yeda_oauth="+nonce+"; Max-Age=300; HttpOnly; Path=/api/auth/feishu/finish; SameSite=Strict"+("; Secure" if origin.startswith("https://") else "")
+        return self.reply({"url":url},extra={"Set-Cookie":cookie})
+
     def handle_workspace(self,method):
         resource=unquote(urlsplit(self.path).path)
         require(self.headers.get("Host")==urlsplit(self.server.origin).netloc,"主机名与服务配置不符",403)
         if method=="POST":
             require(self.headers.get("Origin")==self.server.origin and self.headers.get("X-Workspace")=="1","请求来源无效",403)
         with connect(self.server.directory) as con:
+            if method=="POST" and resource=="/api/fund-feed":
+                require(self.server.origin.startswith("https://"),"仅允许 HTTPS 机构连接",403)
+                grant=json.loads(self.incoming(512))
+                return self.reply(fund_exchange.publish(con,grant["id"],self.headers.get("X-Fund-Key","")))
             user=self.user(con)
+            if resource==feishu_login.CALLBACK and method=="GET":
+                return self.send(200,(ROOT/"service"/"feishu_callback.html").read_bytes(),"text/html; charset=utf-8",extra={"Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"})
+            if method=="POST" and resource.startswith("/api/auth/feishu/"):
+                return self.feishu_auth(con,user,resource)
             if method=="GET" and resource in ("/","/index.html"):
+                if user and user["role"]==portal.ROLE:
+                    return self.send(200,(ROOT/"service"/"portal.html").read_bytes(),"text/html; charset=utf-8")
                 if not user:
                     setup=not con.execute("select 1 from users limit 1").fetchone()
                     html=(ROOT/"service"/"login.html").read_text(encoding="utf8").replace("{{ACTION}}","setup" if setup else "login").replace("{{TITLE}}","创建首位管理员" if setup else "登录团队工作区")
+                    html=html.replace("{{SSO}}",'<button type="button" id="sso">使用已绑定的飞书账号登录</button>' if not setup and feishu_login.config(self.server.origin) else "")
                 else:
                     html=(ROOT/"index.html").read_text(encoding="utf8").replace('<script src="catalog.js','<script src="/session.js"></script><script src="catalog.js')
                 return self.send(200,html.encode(),"text/html; charset=utf-8")
@@ -83,23 +142,48 @@ class Handler(BaseHTTPRequestHandler):
                     require(self.server.local_setup,"首次初始化请在本机回环地址启动服务",403)
                     create_account(con,body["name"],body["password"],"管理员")
                 else:
-                    ip=self.client_address[0];now=int(time.time())
-                    row=con.execute("select * from attempts where origin=?",(ip,)).fetchone()
-                    require(not row or now-row["since"]>=300 or row["failures"]<15,"尝试过于频繁，稍后再试",429)
-                    try:authenticate(con,body["name"],body["password"])
-                    except Problem:
-                        start=row["since"] if row and now-row["since"]<300 else now
-                        failures=row["failures"]+1 if row and start==row["since"] else 1
-                        con.execute("insert or replace into attempts values(?,?,?)",(ip,start,failures));con.commit();raise
-                    con.execute("delete from attempts where origin=?",(ip,))
-                token=secrets.token_urlsafe(32)
-                con.execute("delete from sessions where expires<=?",(time.time(),))
-                con.execute("insert into sessions values(?,?,?)",(hashlib.sha256(token.encode()).hexdigest(),body["name"].strip(),time.time()+28800))
-                con.commit()
-                return self.reply({"ok":True},extra={"Set-Cookie":self.session_cookie(token,28800)})
+                    self.check_password(con,body["name"],body["password"])
+                return self.start_session(con,body["name"])
+            if resource=="/fill" and method=="GET":
+                return self.send(200,(ROOT/"service"/"fill.html").read_bytes(),"text/html; charset=utf-8",extra={"Referrer-Policy":"no-referrer"})
+            if resource=="/api/fill" and method=="POST":
+                if int(self.headers.get("Content-Length","0"))>30000:
+                    key=self.headers.get("X-Intake-Key","")
+                    require(len(key)==43 and con.execute("select 1 from intake_tokens where digest=?",(intake.digest(key),)).fetchone(),"填报链接无效",403)
+                return self.reply(intake.request(con,None,json.loads(self.incoming(intake_files.BODY_LIMIT))))
             if resource.startswith("/api/") or resource=="/session.js":require(user,"请登录团队工作区",401)
+            if user and user["role"]==reader_scope.ROLE and (resource.startswith("/api/") or resource=="/session.js") and not (resource=="/api/logout" and method=="POST"):
+                if method=="GET" and resource=="/api/revision":
+                    version=con.execute("select version from reader_versions where account=?",(user["name"],)).fetchone()
+                    return self.reply(dict(revision=con.execute("select rev from workspace where id=1").fetchone()[0],scopeVersion=version[0] if version else 0))
+                con.execute("begin immediate" if method=="POST" else "begin")
+                snapshot,files,reports=reader_scope.project(con,user)
+                if method=="GET":
+                    if resource=="/session.js":
+                        info={**snapshot,"user":user,"services":{}}
+                        return self.send(200,("window.teamSession="+encoded(info)+";").encode(),"application/javascript")
+                    if resource=="/api/state":return self.reply(snapshot)
+                    if resource.startswith("/api/files/"):
+                        key=resource.rsplit("/",1)[1]
+                        require(key in files,"该附件未授权或已撤销",403)
+                        return self.file_request(con,user,key,method)
+                if method=="POST" and resource=="/api/report":
+                    return self.reply(reader_scope.report(con,user,json.loads(self.incoming(100000)),reports))
+                require(False,"此成员只可查阅分配的档案和签发报告",403)
+            if user and user["role"]==portal.ROLE:
+                if resource.startswith("/api/portal/ack/") and method=="POST":
+                    return self.reply(portal.acknowledge(con,user,resource.rsplit("/",1)[1],json.loads(self.incoming(1024))))
+                if resource.startswith("/api/portal/report/") and method=="GET":
+                    return self.reply(portal.read_report(con,user,resource.rsplit("/",1)[1]))
+                if resource=="/api/portal" and method=="GET":
+                    return self.reply(portal.view(con,user))
+                if resource.startswith("/api/files/") and method=="GET":
+                    key=resource.rsplit("/",1)[1]
+                    require(any(doc["id"]==key for item in portal.view(con,user)["items"] for doc in item["docs"]),"无附件权限",403)
+                else:
+                    require(resource=="/api/logout" and method=="POST","该账号仅可查阅已授权资料",403)
             if resource=="/session.js" and method=="GET":
-                info={**state(con),"user":user,"services":enabled()}
+                info={**state(con),"user":user,"services":enabled(),"personalBoards":boards.read(con,user),"feishuLogin":feishu_login.status(con,user,self.server.origin)}
                 return self.send(200,("window.teamSession="+encoded(info)+";").encode(),"application/javascript")
             if resource.startswith("/api/files/"):
                 return self.file_request(con,user,resource.rsplit("/",1)[1],method)
@@ -109,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
             rel=resource.lstrip("/")
             asset=(ROOT/rel).resolve()
             require(asset.is_relative_to(ROOT) and asset.is_file() and (asset.is_relative_to(ROOT/"vendor") or (asset.parent==ROOT and asset.suffix in (".js",".css"))),"无此资源",404)
-            self.send(200,asset.read_bytes(),mimetypes.guess_type(str(asset))[0] or "application/octet-stream")
+            self.send(200,asset.read_bytes(),"text/javascript" if asset.suffix in (".js",".mjs") else mimetypes.guess_type(str(asset))[0] or "application/octet-stream")
 
     def file_request(self,con,user,key,method):
         require(re.fullmatch(r"[a-zA-Z0-9-]{12,80}",key),"无效文件编号")
@@ -127,9 +211,16 @@ class Handler(BaseHTTPRequestHandler):
         con.commit();self.reply({"ok":True})
 
     def api(self,con,user,path,method):
+        if path=="/api/report-draft" and method=="POST":
+            return self.reply(report_drafts.request(con,user,json.loads(self.incoming(260000))))
+        if path=="/api/my-boards":
+            if method=="GET":return self.reply(boards.read(con,user))
+            return self.reply(boards.save(con,user,json.loads(self.incoming(100000))))
         if method=="GET":
             if path=="/api/state":return self.reply(state(con))
             if path=="/api/revision":return self.reply({"revision":con.execute("select rev from workspace where id=1").fetchone()[0]})
+            if path=="/api/colleagues":return self.reply(intake.colleagues(con))
+            if path=="/api/committee-members":return self.reply(intake.eligible(con,user))
             if path=="/api/accounts":
                 require(user["role"]=="管理员","无账号管理权限",403)
                 return self.reply([dict(r) for r in con.execute("select name,role from users order by name")])
@@ -138,7 +229,17 @@ class Handler(BaseHTTPRequestHandler):
                 require(user["role"]=="管理员","无审计权限",403)
                 return self.reply([dict(r) for r in con.execute("select * from audit order by id desc limit 200")])
             raise Problem(404,"无此资源")
-        body=json.loads(self.incoming(20*1024*1024 if path=="/api/state" else 100000))
+        body=json.loads(self.incoming(20*1024*1024 if path=="/api/state" else intake_files.BODY_LIMIT if path in ("/api/intake","/api/receipt") else 100000))
+        if path=="/api/watch":
+            require(user["role"]=="管理员","仅管理员可同步外部风险源",403)
+            return self.reply(watch.sync(self.server.directory,user["name"],external))
+        if path=="/api/feishu":return self.reply(feishu.settings(con,user,body))
+        if path=="/api/reader-scope":return self.reply(reader_scope.admin(con,user,body))
+        if path=="/api/report-delivery":return self.reply(portal.delivery(con,user))
+        if path=="/api/access":return self.reply(portal.request(con,user,body))
+        if path=="/api/fund-links":return self.reply(fund_exchange.request(con,user,body))
+        if path=="/api/intake":return self.reply(intake.request(con,user,body))
+        if path=="/api/report":return self.reply(reporting.request(con,user,body))
         if path=="/api/logout":
             con.execute("delete from sessions where token=?",(self.session_hash,));con.commit()
             return self.reply({"ok":True},extra={"Set-Cookie":self.session_cookie("",0)})
@@ -163,16 +264,21 @@ class Handler(BaseHTTPRequestHandler):
             require(self.server.collect_lock.acquire(False),"采集任务正在执行",409)
             try:return self.reply({"message":collect(self.server.directory,user["name"])})
             finally:self.server.collect_lock.release()
-        require(path in ("/api/state","/api/workflow","/api/receipt"),"无此资源",404)
+        require(path in ("/api/state","/api/workflow","/api/receipt","/api/approval-route"),"无此资源",404)
         con.execute("begin immediate")
         current=state(con)
         require(current["revision"]==body["revision"],"其他成员已更新数据。请刷新并核对后重试。",409)
         data=current["data"]
-        if path=="/api/receipt":
-            receipt=confirm_receipt(data,user,body);event,subject="财务回单确认",receipt["id"]
+        if path=="/api/approval-route":
+            rule=configure_route(con,data,user,body)
+            event,subject="审批路径 · "+body["action"],rule["section"]+" · "+rule["id"]
+        elif path=="/api/receipt":
+            receipt=confirm_receipt(data,user,body)
+            receipt["files"]=intake_files.stage(con,user["name"],body.get("upload"))
+            event,subject="财务回单确认",receipt["id"]
         elif path=="/api/workflow":
             require(body["action"] in ("submit","approve","reject"),"无效操作")
-            task=workflow(data,user,body)
+            task=workflow(data,user,body,con)
             event,subject=task["stage"],task["entryId"]
         else:
             updated=checked_save(con,user,data,body["data"])

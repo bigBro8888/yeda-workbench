@@ -1,6 +1,6 @@
 "use strict";
 
-const chatPrompts=["最近有哪些报告可以查看？","各基金的认缴和实缴是多少？","哪些投后风险需要跟进？"];
+const chatPrompts=["最近有哪些报告可以查看？","各基金的认缴和实缴是多少？","哪些投后风险需要跟进？","哪些企业增收不增利？","横向对比各项目净利率"];
 let chatBook, chatPending="", chatDraft="", chatProject="";
 const chatPage=()=>page==="易投AI"||page==="智能问数";
 function chatStorage(){return team?sessionStorage:localStorage}
@@ -39,6 +39,7 @@ function chatRecords(){
  for(const r of db.行业报告)add("行业报告",r.id,String(r.text||"行业报告").split("\n")[0]+" · "+r.date,r.text,{date:r.date});
  for(const r of db.投资建议书)add("投资建议书",r.id,r.name,r.text,{owner:r.project,date:r.date});
  for(const r of db.settings.disclosures||[])add("公开披露",r.id,r.title,"已收录公告索引，可查阅披露原文。",{company:r.issuer,code:r.code,year:String(r.period||"").slice(0,4),date:r.day,url:r.link});
+ for(const x of riskMonitor.signals(db,day()))add("风险线索",x.id,x.name+" · "+x.type,x.body+"（待核实）",{owner:x.owner,date:x.date,url:x.url});
  for(const r of risks())add("风险事项",r.projectId+"/"+r.id,r.企业名称+" · "+first(r.风险级别)+"风险",r.风险内容,{owner:r.projectId,date:r.发生时间});
  for(const fund of allFunds()){
   for(const r of db.notes[fund.id]?.["认缴/实缴信息"]||[]){
@@ -64,6 +65,8 @@ function chatLookup(q,thread){
  const scope=db.直投项目管理.find(p=>p.id===thread.project);
  const eligible=r=>!thread.project||r.owner===thread.project||(r.type==="公开披露"&&scope&&((scope.股票代码&&String(scope.股票代码)===r.code)||scope.企业全称===r.company));
  const base=records.filter(eligible);
+ const comparison=portfolioInsights.compare(db,q,thread.project,base);
+ if(comparison)return comparison;
  const ordinal=q.match(/第([一二三四五六七八九十]|\d+)(?:份|条|个|家|支)/);
  const which=ordinal?(Number(ordinal[1])||"一二三四五六七八九十".indexOf(ordinal[1])+1)-1:0;
  const detail=ordinal||/这份|这条|总结|摘要|展开|详细|原文|底稿/.test(q);
@@ -74,7 +77,7 @@ function chatLookup(q,thread){
   return {text:r.title+"\n"+(r.currency?"报表币种："+r.currency+"\n":"")+r.body.slice(0,2000),items:[r],context:{...prev,owner:r.owner||prev.owner}};
  }
  const financial=/营收|营业收入|净利润|毛利|净利率|总资产|负债|现金流|货币资金|利润率/.test(q);
- let intent=financial?"财务":/风险|预警|巡检/.test(q)?"风险":/报告|财报|尽调|公告|披露|年报|季报|建议书/.test(q)?"报告":/LP|出资人|投资人/i.test(q)?"出资人":/基金|认缴|实缴/.test(q)?"基金":/直投|项目|企业/.test(q)?"项目":"";
+ let intent=/风险|预警|巡检/.test(q)?"风险":financial?"财务":/报告|财报|尽调|公告|披露|年报|季报|建议书/.test(q)?"报告":/LP|出资人|投资人/i.test(q)?"出资人":/基金|认缴|实缴/.test(q)?"基金":/直投|项目|企业/.test(q)?"项目":"";
  const follow=/那|呢|上一年|去年|今年|本年|只看|上年|同期|20\d{2}|继续|这家|它/.test(q);
  if(!intent&&follow)intent=prev.intent||"";
  if(!intent)return {text:"你想查哪家企业、哪份报告，或哪个业务指标？可以问“有哪些财报”或“各基金实缴了多少”。",items:[],context:prev};
@@ -109,7 +112,7 @@ function chatLookup(q,thread){
   }
  }else{
   const explicit=/报告|财报|尽调|披露|年报|季报|公告|建议书/.test(q);
-  const kinds=intent==="报告"?(explicit?reportKind(q):prev.kinds||reportKinds):intent==="财务"?["财务报告"]:intent==="风险"?["风险事项"]:["项目"];
+  const kinds=intent==="报告"?(explicit?reportKind(q):prev.kinds||reportKinds):intent==="财务"?["财务报告"]:intent==="风险"?["风险事项","风险线索"]:["项目"];
   context.kinds=kinds;
   items=items.filter(r=>kinds.includes(r.type)&&(!year||String(r.year||r.date||"").startsWith(year)));
   const quoted=q.match(/[《“"]([^》”"]+)[》”"]/);
@@ -142,8 +145,9 @@ function chatLookup(q,thread){
 function chatSource(key){
  const r=chatRecords().find(i=>i.key===key);
  if(!r){notice("该来源已移除，请重新查询");return}
+ const jump=r.type==="财务报告"&&db.直投项目管理.some(p=>p.id===r.owner)?btn("打开项目财务底稿","insightOpen",r.owner,"primary"):"";
  const files=(r.files||[]).map(f=>btn(f.name,"download",f.id,"link")).join("");
- modal(r.title,'<small>'+esc([r.type,r.currency,r.date].filter(Boolean).join(" · "))+'</small><pre>'+esc(r.body)+'</pre>'+files+(r.url?safeLink(r.url,"查阅披露机构原文"):""));
+ modal(r.title,'<small>'+esc([r.type,r.currency,r.date].filter(Boolean).join(" · "))+'</small><pre>'+esc(r.body)+'</pre>'+jump+files+(r.url?safeLink(r.url,"查阅披露机构原文"):""));
 }
 function investmentChat(){
  const b=conversations(),t=activeChat(),scope=t?t.project:chatProject,turns=t?.turns||[];
@@ -168,7 +172,8 @@ async function askInvestment(q){
   turn.a=result.text;
   if(team?.services.model){
    const evidence=result.items.map(r=>r.title+"\n"+r.body.slice(0,2200)).join("\n");
-   try{turn.a=(await teamRequest("model",{question:q,context:("前序对话\n"+previous+"\n本轮业务查询\n"+result.text+"\n本轮底稿\n"+evidence).slice(0,49000)})).answer||result.text}
+   try{const reply=(await teamRequest("model",{question:q,context:("前序对话\n"+previous+"\n本轮业务查询\n"+result.text+"\n本轮底稿\n"+evidence).slice(0,49000)})).answer;
+    turn.a=result.computed?result.text+(reply?"\n\n模型补充分析 · 请核对\n"+reply:""):reply||result.text}
    catch{turn.a=result.text+"\n\n模型服务暂未返回，以上为本次业务查询结果。"}
   }
  }finally{chatPending="";saveChat();refreshChat(true)}
@@ -180,6 +185,7 @@ document.addEventListener("change",e=>{if(e.target.id==="chatScope"){chatProject
 document.addEventListener("click",e=>{
  const el=e.target.closest("[data-a]");if(!el)return;
  switch(el.dataset.a){
+ case "insightOpen":$("#modal").close();navigate("直投项目管理",el.dataset.v,"财务情况","财务情况","post");break;
  case "chatSource":chatSource(el.dataset.v);break;
  case "chatPrompt":askInvestment(el.dataset.v).catch(showFailure);break;
  case "chatNew":conversations().current="";chatDraft="";saveChat();refreshChat(true);break;

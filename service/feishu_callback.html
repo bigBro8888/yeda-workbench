@@ -1,0 +1,16 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>飞书身份验证 · 业达投资云</title>
+<main style="font:16px system-ui;max-width:480px;margin:15vh auto;padding:32px;color:#16325a"><h2>业达投资云</h2><p id="message" role="status">正在核对飞书授权…</p><a href="/">返回团队工作区</a></main>
+<script>
+(async()=>{
+ const params=new URLSearchParams(location.search);
+ history.replaceState(null,"",location.pathname);
+ const message=document.getElementById("message");
+ try{
+  const response=await fetch("/api/auth/feishu/finish",{method:"POST",headers:{"Content-Type":"application/json","X-Workspace":"1"},body:JSON.stringify({state:params.get("state"),code:params.get("code"),error:params.get("error")})});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error);
+  if(result.bound)message.textContent="飞书身份已绑定。下次可以直接使用飞书登录。";
+  else location.replace("/");
+ }catch(e){message.textContent=e.message||"授权失败，请重新登录"}
+})();
+</script></html>

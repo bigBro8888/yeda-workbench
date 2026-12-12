@@ -304,7 +304,7 @@ const reportStudio=(()=>{
   };
   update();
  }
- const tools=()=>'<div class="rs-tools">'+[["模板设计","template"],["AI 撰稿","ai"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...batchButton(quarterly.title),["版本与签发","archive"],["定时生成","schedule"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
+ const tools=()=>'<div class="rs-tools">'+[["模板设计","template"],["AI 撰稿","ai"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...(!team?[["报送稿封存","seal"]]:[]),...batchButton(quarterly.title),["版本与签发","archive"],["定时生成","schedule"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
  const layoutKey=(kind,subject)=>userKey()+".layout."+kind+(subject?"."+JSON.stringify(subject):"");
  function layoutPrefs(kind,subject){
   if(temporary)return withBrand(temporary);
@@ -353,14 +353,14 @@ const reportStudio=(()=>{
  }
  async function plans(){
   const cfg=snapshot(),annual=["年度投资白皮书","国资返投报告"].includes(cfg.kind),lp=cfg.kind==="LP 运营报告";
-  const rule=annual?"每年 1 月生成上一年度报告":lp?"每季首月生成上一季度的个人对账报告":cfg.kind==="母基金穿透报告"?"每季首月按执行时持仓汇总上一季度子基金报送":"每季首月按执行时的档案生成快照，财报取全部期间";
+  const rule=annual?"每年 1 月生成上一年度报告":lp?"每季首月生成上一季度的个人对账报告":cfg.kind==="母基金穿透报告"?"每季首月按上季末持仓汇总子基金报送":"每季首月按执行时的档案生成快照，财报取全部期间";
   const admin=team?.user.role==="管理员"&&cfg.fund!=="sample";
   const items=admin?(await api({action:"plans"})).items:[];
   const current=items.find(x=>x.fund===cfg.fund&&x.kind===cfg.kind&&x.subject===cfg.subject);
   const who=$("#iv-lp")?.selectedOptions[0]?.textContent||$("#rl-project")?.selectedOptions[0]?.textContent;
   modal("定时生成 · "+cfg.kind,'<p>'+esc($("#iv-root").selectedOptions[0].textContent+(who?" · "+who:""))+'</p><p>'+rule+'。指定日 09:00 后执行，错过时补本期。每期只生成一份待复核稿，不自动发送或授权。</p>'+(admin?'<label>生成日（1 至 28）<input id="rs-runDay" type="number" min="1" max="28" value="'+(current?.day||1)+'"></label>'+btn(current?"更新并启用当前计划":"启用当前计划","rs-planSave","","primary")+'<h3>全部专项报告计划</h3>'+items.map(x=>'<div class="rs-line"><label>'+esc([x.fund_name,x.kind,x.person,x.day+" 日",x.enabled?"启用":"暂停",x.result||"待执行"].filter(Boolean).join(" · "))+'</label>'+btn(x.enabled?"暂停":"启用",x.enabled?"rs-pausePlan":"rs-startPlan",x.id)+'</div>').join(""):'<p>请由团队管理员在业务基金中设置。演示数据不会创建后台任务。</p>'));
  }
- const versionTools=kind=>'<div class="rs-tools">'+[["模板设计","layout"],...(kind==="LP 运营报告"?[]:[["AI 撰稿","ai"]]),["定时生成","plans"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...batchButton(kind),["版本与签发","archive"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
+ const versionTools=kind=>'<div class="rs-tools">'+[["模板设计","layout"],...(kind==="LP 运营报告"?[]:[["AI 撰稿","ai"]]),["定时生成","plans"],["Word","word"],["PowerPoint","ppt"],["保存快照","save"],...(!team?[["报送稿封存","seal"]]:[]),...batchButton(kind),["版本与签发","archive"]].map(([label,id])=>btn(label,"rs-"+id)).join("")+'</div>';
  const key=(typeof demoData==="undefined"?"yeda.report.archive.v1":demoData.storageKey("yeda.report.archive.v1"));
  const api=body=>teamRequest("report",body);
  function snapshot(){
@@ -381,15 +381,49 @@ const reportStudio=(()=>{
    (r.comment?'<p>'+esc(r.reviewer||"复核人")+' · '+esc(r.comment)+'</p>':"")+
    '<p>以下记录仅供核对，当前稿的处理状态独立保存。</p>'+notes+'</div>';
  }
- async function compareSnapshots(id,base){
+ async function checksum(html){
+  if(!globalThis.crypto?.subtle)throw Error("校验封存文件需要 HTTPS 或本机预览");
+  const bytes=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(html));
+  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,"0")).join("");
+ }
+ async function verifyFile(r){
+  if(r?.seal&&await checksum(r.html)!==r.seal)throw Error("封存文件校验不一致，请核查原始存档");
+ }
+ function prepareFile(){
+  const cfg=snapshot(),html=investor.screen(true);
+  if(!html)throw Error("请选择报告对象和期间");
+  const owner=$("#iv-root").selectedOptions[0].textContent;
+  const sample=showingDemo||cfg.fund==="sample";
+  const title=[owner,cfg.kind,($("#iv-lp")||$("#rl-project"))?.selectedOptions[0]?.textContent,cfg.quarter].filter(Boolean).join(" · ");
+  modal("报送稿封存",'<h3>'+esc(title)+'</h3><div id="filing-sheet" class="fields"><label>编制单位<input name="issuer" required maxlength="60" value="'+esc(cfg.template.brand||systemName)+'"></label><label>报送对象<input name="recipient" required maxlength="80"></label><label>文件编号<input name="serial" required maxlength="50"></label><label>编制人<input name="editor" required maxlength="32" value="'+esc(actor())+'"></label></div><label>报送说明<textarea id="filing-note" maxlength="600" rows="3" style="width:100%"></textarea></label><p>按当前报告生成 A4 报送封面，保留复核、签发栏。正文和封面一起计算 SHA-256，仅在本浏览器留档，不对外发送。</p>'+btn("确认封存","rs-freeze","","primary"),false,btn("返回报告","dismiss","","link"));
+  $("#filing-sheet").source={cfg,html,title,sample};
+ }
+ async function freeze(){
+  const box=$("#filing-sheet"),{cfg,html,title,sample}=box.source;
+  const values=[...box.querySelectorAll("input")].map(i=>i.value.trim());
+  if(values.some(x=>!x))throw Error("请补齐编制单位、报送对象、文件编号和编制人");
+  const [issuer,recipient,serial,editor]=values;
+  const cover=paper(html).querySelector(".qr-cover");
+  const face='<section class="file-face"><header>'+esc(issuer)+'<span>'+esc(serial)+'</span></header><article><strong>'+ (sample?"演示材料 · 模拟数据 · 不得正式报送":"报送稿 · 待复核签发")+'</strong><h1>'+esc(cfg.kind)+'</h1><h2>'+esc(cover.querySelector("p").textContent)+'</h2><p>'+esc(cover.querySelector(".qr-imprint b").textContent)+'</p><p>报送对象　'+esc(recipient)+'</p><div>'+esc($("#filing-note").value.trim())+'</div></article><footer>编制　'+esc(editor)+'　　　复核　____________　　　签发　____________<p>编制日期　'+day()+'</p></footer></section>';
+  const css='<style>@page{size:A4;margin:18mm}.file-face{box-sizing:border-box;display:flex;flex-direction:column;min-height:245mm;max-width:180mm;margin:0 auto 30px;color:#162f4b;font:16px/1.8 SimSun,serif;break-after:page;overflow-wrap:anywhere}.file-face header,.file-face footer{border-block:2px solid #213f61;padding:14px 0}.file-face span{float:right}.file-face article{flex:1;padding:30mm 0 18mm}.file-face h1{font-size:34px;letter-spacing:4px;border-bottom:1px solid #a18a5a}.file-face h2{font-size:20px}.file-face article div{white-space:pre-line}.file-face strong{font-size:14px;color:#75512b}.file-face footer{font-size:14px;border-bottom:0}@media print{.file-face{margin:0}}</style>';
+  const content=html.replace('<div class="iv-doc qr">',m=>css+face+m);
+  if(html===content)throw Error("未找到报告正文");
+  const seal=await checksum(content),list=get(key,[]);
+  if(list.some(x=>x.serial===serial))throw Error("此文件编号已经封存，请使用新编号");
+  const r={id:uid(),serial,title:serial+" · "+title,series:reportDiff.identity(cfg),author:actor(),status:"报送稿已封存",created:new Date().toLocaleString(),html:content,seal};
+  localStorage.setItem(key,JSON.stringify([r,...list]));
+  openSnapshot(r,false);
+ }
+ async function compareSnapshots(id,base,cross=false){
   const list=team?(await api({action:"list"})).items:get(key,[]);
-  const matches=reportDiff.earlier(list,id),current=list.find(r=>r.id===id);
+  const matches=cross?reportDiff.periods(list,id):reportDiff.earlier(list,id),current=list.find(r=>r.id===id);
   if(!matches.length||base&&!matches.some(r=>r.id===base))throw Error("没有同基金、对象、报告类型与期间的可比旧稿");
   const selected=base||matches[0].id;
   const load=k=>team?api({action:"read",id:k}):list.find(x=>x.id===k);
   const [old,now]=await Promise.all([load(selected),load(id)]);
-  const choices=matches.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===selected?"selected":"")+'>'+esc([r.created,r.author,r.status,r.id.slice(0,8)].join(" · "))+'</option>').join("");
-  modal("版本对比",'<div class="rd-view"><h3>'+esc(current.title)+'</h3><div class="bar"><label>选择基准稿 <select id="rd-base">'+choices+'</select></label>'+btn("更新对比","rs-compare",id)+'</div>'+
+  await Promise.all([verifyFile(old),verifyFile(now)]);
+  const choices=matches.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===selected?"selected":"")+'>'+esc([cross?JSON.parse(r.series)[3]:"",r.created,r.author,r.status,r.id.slice(0,8)].filter(Boolean).join(" · "))+'</option>').join("");
+  modal(cross?"跨期对比":"版本对比",'<div class="rd-view"><h3>'+esc(current.title)+'</h3><div class="bar"><label>选择基准稿 <select id="rd-base">'+choices+'</select></label>'+btn("更新对比",cross?"rs-cross":"rs-compare",id)+'</div>'+
    previousReview(old)+reportDiff.render(old,now)+'<div class="bar">'+btn("查看基准稿","rs-open",selected)+btn("查看当前稿","rs-open",id)+
    (team&&now.status==="待复核"&&now.author!==actor()&&["管理员","审批人"].includes(team.user.role)?btn("复核当前稿","rs-review",id,"primary"):"")+'</div></div>',false,btn("返回版本列表","rs-archive","","link"));
   $("#modal").scrollTop=0;
@@ -420,7 +454,7 @@ const reportStudio=(()=>{
    if(seen.has(r.series))comparable.add(r.id);
    seen.add(r.series);
   }
-  modal(scopedReader()?"授权签发报告":"历史版本与签发",'<p>'+(scopedReader()?"仅显示管理员单独授权的历史版本。":team?"提交后由其他审批人或管理员复核。LP 报告签发后仍需管理员逐版授权。已开启邮件推送的定时季报按配置发送。":"浏览器本地快照，正式签发需登录团队版。")+'</p>'+(team?.user.role==="管理员"?btn("LP 报告交付跟踪","rs-delivery"):"")+table(["报告","创建时间","编制人","状态","操作"],list.map(r=>[esc(r.title),esc(r.created),esc(r.author),esc(r.status)+((team?r.pending:notesFor(r.id).filter(t=>!t.closed).length)||0?" · 待处理批注 "+(team?r.pending:notesFor(r.id).filter(t=>!t.closed).length):"")+(r.reviewer?" · "+esc(r.reviewer):""),btn("查看","rs-open",r.id)+btn("下载","rs-file",r.id)+(comparable.has(r.id)?btn("版本对比","rs-compare",r.id):"")+(team&&r.status==="草稿"&&r.author===actor()?btn("提交","rs-submit",r.id):"")+(team&&r.status==="待复核"&&r.author!==actor()&&["管理员","审批人"].includes(team.user.role)?btn("复核","rs-review",r.id):"")])));
+  modal(scopedReader()?"授权签发报告":"历史版本与签发",'<p>'+(scopedReader()?"仅显示管理员单独授权的历史版本。":team?"提交后由其他审批人或管理员复核。LP 报告签发后仍需管理员逐版授权。已开启邮件推送的定时季报按配置发送。":"浏览器本地快照，正式签发需登录团队版。")+'</p>'+(team?.user.role==="管理员"?btn("LP 报告交付跟踪","rs-delivery"):"")+table(["报告","创建时间","编制人","状态","操作"],list.map(r=>[esc(r.title),esc(r.created),esc(r.author),esc(r.status)+((team?r.pending:notesFor(r.id).filter(t=>!t.closed).length)||0?" · 待处理批注 "+(team?r.pending:notesFor(r.id).filter(t=>!t.closed).length):"")+(r.reviewer?" · "+esc(r.reviewer):""),btn("查看","rs-open",r.id)+btn("下载","rs-file",r.id)+(reportDiff.periods(list,r.id).length?btn("跨期对比","rs-cross",r.id):"")+(comparable.has(r.id)?btn("版本对比","rs-compare",r.id):"")+(team&&r.status==="草稿"&&r.author===actor()?btn("提交","rs-submit",r.id):"")+(team&&r.status==="待复核"&&r.author!==actor()&&["管理员","审批人"].includes(team.user.role)?btn("复核","rs-review",r.id):"")])));
  }
  const reviewKey=id=>key+".review."+id;
  const notesFor=id=>get(reviewKey(id),[]);
@@ -577,7 +611,7 @@ const reportStudio=(()=>{
   }
   const feedback=review?'<label>复核意见（退回必填）<textarea id="rs-comment" maxlength="1000" style="width:100%"></textarea></label>':r.comment?'<p>复核意见 · '+esc(r.comment)+'</p>':"";
   const access=r.access?.length?'<h3>授权账号调阅记录</h3><p>次数统计成功获取报告的请求，不代表已阅读或同意。</p>'+table(["账号","首次获取","最近获取","次数"],r.access.map(x=>[esc(x.account),esc(x.first_at),esc(x.last_at),x.opens])):"";
-  modal("版本预览",'<p>'+esc(r.title+" · "+r.status+" · "+r.created+(r.digest?" · 底稿版本 "+r.revision+" · SHA-256 "+r.digest.slice(0,16)+"…":"")+(r.reviewer?" · "+r.reviewer+" "+r.reviewed:"")+(r.delivery?" · 邮件"+r.delivery:""))+'</p>'+childNotice(r)+'<div class="rs-proof"><iframe id="rs-frame" title="只读快照" sandbox style="border:1px solid #ddd;width:100%;height:50vh"></iframe>'+annotatePane(r)+'</div>'+feedback+access+(review?btn("退回","rs-reject",r.id)+btn("确认签发","rs-approve",r.id,"primary"):""));
+  modal("版本预览",'<p>'+esc(r.title+" · "+r.status+" · "+r.created+(r.digest?" · 底稿版本 "+r.revision+" · SHA-256 "+r.digest.slice(0,16)+"…":"")+(r.reviewer?" · "+r.reviewer+" "+r.reviewed:"")+(r.delivery?" · 邮件"+r.delivery:""))+'</p>'+(r.seal?'<p style="overflow-wrap:anywhere">已核验 SHA-256　'+esc(r.seal)+'</p>'+btn("下载封存件","rs-file",r.id,"primary")+btn("返回版本列表","rs-archive"):"")+childNotice(r)+'<div class="rs-proof"><iframe id="rs-frame" title="只读快照" sandbox style="border:1px solid #ddd;width:100%;height:50vh"></iframe>'+annotatePane(r)+'</div>'+feedback+access+(review?btn("退回","rs-reject",r.id)+btn("确认签发","rs-approve",r.id,"primary"):""));
   const box=$(".rs-proof");box.report=r;box.review=review;
   if(r.threads){
    const picker=$("#rs-chapter");
@@ -606,6 +640,9 @@ const reportStudio=(()=>{
  };
  async function action(a,v,b){
   const close=()=>$("#modal").close();
+  if(!team&&a==="seal")return prepareFile();
+  if(!team&&a==="freeze")return freeze();
+  if(a==="cross")return compareSnapshots(v,$("#rd-base")?.value,true);
   if(a==="layout"||a==="defaultLayout")return designLayout(a==="defaultLayout");
   if(a==="addPart"){
    const box=$("#rs-parts"),kind=snapshot().kind;
@@ -697,6 +734,7 @@ const reportStudio=(()=>{
   if(a==="archive")return archive();
   if(["open","review","file"].includes(a)){
    const r=team?await api({action:"read",id:v}):get(key,[]).find(x=>x.id===v);
+   await verifyFile(r);
    if(a==="file")return download(new Blob([r.html],{type:"text/html;charset=utf-8"}),r.title+"-"+r.id.slice(0,8)+".html");
    return openSnapshot(r,a==="review");
   }

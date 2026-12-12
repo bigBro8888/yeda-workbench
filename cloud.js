@@ -63,6 +63,7 @@ const cloud = (() => {
    const mode=document.createElement("select");
    mode.id="data-mode";mode.setAttribute("aria-label","数据来源");
    mode.add(new Option("演示数据","1"));
+   mode.add(new Option("验收演示","review"));
    if(demoData.hasPrevious)mode.add(new Option("上版演示","previous"));
    mode.add(new Option("本地档案","0"));
    mode.value=demoData.mode;

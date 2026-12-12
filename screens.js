@@ -14,8 +14,22 @@ function categories(){
 function platformCards(){
  const rs=visibleRows();return toolbar()+panel(rs.map(r=>'<div class="box"><div class="mini">企</div><div class="boxbody">'+btn(r.管理平台名称,"viewRow",r.id,"name")+kv(r,fields.管理平台.split(" ").slice(1))+btn("编辑","edit",r.id,"link")+'</div></div>').join("")||'<div class="empty">暂无数据</div>');
 }
+function approvalAge(job){
+ if(job.type!=="我的待办")return "";
+ const previous=job.votes?.filter(x=>x.node===(job.node||0)-1).at(-1);
+ const start=(previous?.date||job.date||"").slice(0,10);
+ const elapsed=Math.floor((Date.parse(day())-Date.parse(start))/86400000);
+ if(!Number.isFinite(elapsed)||elapsed<0)return "";
+ const days=Number(localStorage.getItem(demoData.storageKey("approval.limit."+actor())))||(showingDemo?7:0);
+ return days&&elapsed>days?'<span class="due-warning"> · 超时 '+(elapsed-days)+' 天</span>':" · 已等待 "+elapsed+" 天";
+}
+function approvalClock(){
+ const key=demoData.storageKey("approval.limit."+actor());
+ const days=Number(localStorage.getItem(key))||(showingDemo?7:0);
+ return '<div class="queryline"><label>节点提醒（自然日）<input type="number" min="1" max="365" id="approval-limit" value="'+(days||"")+'" placeholder="未设置"></label>'+btn("设置提醒","approvalClock")+'<small>仅在本浏览器内提示，超时仍需人工审批。</small></div>';
+}
 function riskWork(){
- return (db.notes["daily"]||[]).filter(myJob).map(n=>[btn(n.name,"job",n.id,"link"),esc(n.person),esc(n.route&&n.type==="我的待办"?"第 "+(n.node+1)+" 级 · "+approvalDesk.pending(n).join("、"):n.stage),esc(n.date)]);
+ return (db.notes["daily"]||[]).filter(myJob).map(n=>[btn(n.name,"job",n.id,"link"),esc(n.person),esc(n.route&&n.type==="我的待办"?"第 "+(n.node+1)+" 级 · "+approvalDesk.pending(n).join("、"):n.stage)+approvalAge(n),esc(n.date)]);
 }
 function workflowSection(){return group==="投资流程"||["退出决策","退出计划","用印管理","公司三会","协议签订","委派人员","一般事项","重大风险事项","重要事项决策","缴款通知","注资缴款","基金分配","基金管理费"].includes(sub)}
 function workflowAction(item){
@@ -44,5 +58,5 @@ function reviewStage(item,accept){
 }
 function jobDetail(item){
  const job=db.notes.daily?.find(n=>n.id===item);if(!job)return;
- modal(job.name,kv({任务主题:job.name,所属模块:job.module,业务事项:job.sub,提交人:job.person,当前节点:job.stage,到达时间:job.date},["任务主题","所属模块","业务事项","提交人","当前节点","到达时间"])+approvalDesk.detail(job)+(canReview(job)?btn("通过","approve",item,"primary")+" "+btn("退回","reject",item):""))
+ modal(job.name,kv({任务主题:job.name,所属模块:job.module,业务事项:job.sub,提交人:job.person,当前节点:job.stage,到达时间:job.date},["任务主题","所属模块","业务事项","提交人","当前节点","到达时间"])+(job.type==="我的待办"?"<p>本节点"+approvalAge(job)+"</p>":"")+approvalDesk.detail(job)+(canReview(job)?btn("通过","approve",item,"primary")+" "+btn("退回","reject",item):""))
 }

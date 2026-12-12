@@ -57,7 +57,7 @@ def request(con,user,b):
         return current
     if b["action"] in ("submit","cancel"):
         con.execute("delete from intake_tokens where task=?",(b["id"],))
-    category={"riskAssign":"整改分派","riskSubmit":"提交整改","riskReturn":"整改退回","riskApprove":"复核销号","impactFile":"招商绩效","impactTarget":"绩效目标","impactApprove":"绩效复核","impactReject":"绩效复核","cycleCreate":"季度计划","cyclePause":"季度计划","cycleResume":"季度计划","cycleTick":"季度计划","distribution":"分配测算","convene":"投委会","withdraw":"投委会","vote":"投委会","projectReply":"项目讨论回复","comment":"业务协作","finish":"业务协作","claim":"返投","recognize":"返投","decline":"返投"}.get(b["action"],"报送")
+    category={"riskAssign":"整改分派","riskSubmit":"提交整改","riskReturn":"整改退回","riskApprove":"复核销号","impactFile":"招商绩效","impactTarget":"绩效目标","impactApprove":"绩效复核","impactReject":"绩效复核","cycleCreate":"季度计划","cyclePause":"季度计划","cycleResume":"季度计划","cycleTick":"季度计划","distribution":"分配测算","convene":"投委会","extend":"投委会延期","withdraw":"投委会","vote":"投委会","projectReply":"项目讨论回复","comment":"业务协作","finish":"业务协作","claim":"返投","recognize":"返投","decline":"返投"}.get(b["action"],"报送")
     if b["action"].startswith("cl") and b["action"]!="claim":category="投资条款"
     if b["action"].startswith("res"):category="决议执行"
     if b["action"].startswith("dd"):category="项目尽调"

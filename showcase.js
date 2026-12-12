@@ -6,11 +6,12 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const mode=requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
+ const review=requested==="review";
+ const mode=review?"review":requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
- const storage=legacy?previous:current;
- const storageKey=key=>enabled?(legacy?"showcase.":"showcase.v2.")+key:key;
- const files=legacy?"yeda-showcase-files":"yeda-showcase-v2-files";
+ const storage=review?"yeda.showcase.review.v1":legacy?previous:current;
+ const storageKey=key=>enabled?(review?"showcase.review.v1.":legacy?"showcase.":"showcase.v2.")+key:key;
+ const files=review?"yeda-showcase-review-files":legacy?"yeda-showcase-files":"yeda-showcase-v2-files";
  const people=["林知远","沈清和","周予安","陈思齐","许明川","陆晨"];
  const funds=[
   ["启明先进制造一期",50000,40000,"投资期"],["海川科创基金",30000,24000,"投资期"],
@@ -107,7 +108,7 @@ const demoData=(()=>{
    const old=closed||![0,5,7,8,11,13].includes(i);
    if(old){
     risk.发生日期=risk.创建日期="2025-12-"+(10+i);
-    risk.remedy={owner:manager(i),status:"已销号",due:"2026-02-15",events:[{action:"riskApprove",date:"2026-02-02",actor:manager(i+1),reason:"已复查经营台账及相关凭证，确认事项关闭。"}]};
+    risk.remedy={owner:manager(i),status:"已销号",due:"2026-02-15",events:[{action:"riskAssign",date:"2026-01-06",owner:manager(i),actor:"风控专员",due:"2026-02-15",reason:"核查对应经营台账"},{action:"riskSubmit",date:"2026-01-29",actor:manager(i),reason:"完成核查并提交凭证"},{action:"riskApprove",date:"2026-02-02",actor:manager(i+1),reason:"已复查经营台账及相关凭证，确认事项关闭。"}]};
    }else if(i!==0&&i!==11){
     const owner=i===5?"演示用户":manager(i),due=i===7?"2026-11-26":"2026-12-25";
     risk.remedy={owner,status:"整改中",due,events:[{action:"riskAssign",actor:"风控专员",owner,date:"2026-10-13",due,reason:"请逐项核验并提交说明和凭证。"}]};
@@ -156,6 +157,10 @@ const demoData=(()=>{
     }
     const edge=n.已投项目信息.at(-1),key="权益比例（%）",current=edge[key];
     edge[key]=round(10*fraction);
+    if(i===5){
+     edge[key]=8;edge["累计已投金额（万元）"]=amount-840;
+     intakeCore.changeEquity(edge,{date:"2024-09-12",type:"追加投资",after:10,amount:840,round:"A+ 轮",basis:"沐山光电 A+ 轮增资协议"},r.基金经理,"2024-09-12");
+    }
     const diluted=round(history.find(x=>x.估值基准日==="2025-12-31")["最新持股比例（%）"]*fraction);
     intakeCore.changeEquity(edge,{date:"2025-12-17",type:"融资稀释",after:diluted,basis:p.企业简称+"第二轮增资协议"},r.基金经理,"2025-12-17");
     if(current<diluted)intakeCore.changeEquity(edge,{date:"2026-09-10",type:"部分转让",after:current,basis:p.企业简称+"股权转让协议"},r.基金经理,"2026-09-10");
@@ -195,7 +200,8 @@ const demoData=(()=>{
   });
   for(const x of [...n.已投子基金信息,...n.已投项目信息]){
    const name=x.基金名称||x.项目名称,amount=x["我方实缴规模（万元）"]||x["累计已投金额（万元）"];
-   settle(d,r,"注资缴款",{申请日期:"2024-05-10","协议金额（万元）":x["我方认缴规模（万元）"]||amount,"付款金额（万元）":amount,实际付款日期:x.生效日期,出资主体:name,"已缴金额（万元）":amount,发起人:person},x.生效日期,name,person);
+   const payments=[[x.生效日期,x.权益变更?.some(e=>e.amount)?intakeCore.costAt(x,x.生效日期):amount],...(x.权益变更||[]).filter(e=>e.amount).map(e=>[e.date,e.amount])];
+   for(const [date,value] of payments)settle(d,r,"注资缴款",{申请日期:"2024-05-10","协议金额（万元）":x["我方认缴规模（万元）"]||+value,"付款金额（万元）":+value,实际付款日期:date,出资主体:name,"已缴金额（万元）":+value,发起人:person},date,name,person);
    if(x.项目名称)n.现金流.push({id:"back-"+x.id,往来单位:name,发生时间:"2026-09-10",类型:"收款",资金类型:"人民币",业务类型:"项目回款","发生金额（万元）":x["累计已退出金额（万元）"],备注:"第三季度项目回款"});
   }
   n.基金估值=[];n.基金业绩=[];
@@ -255,7 +261,7 @@ const demoData=(()=>{
     check("resSubmit",{...key,comment:"已完成核对，材料已整理入册。",basis:r.企业简称+subject+"工作底稿"},"2026-12-04",submission);
     if(closed||stage===3)check("resAccept",{...key,submission,comment:"已核对工作底稿，验收通过。"},"2026-12-05",ic+"-review");
    }
-   if(stage===3)check("convene",{project:id,subject:r.企业简称+"投资方案审议",memo:"按阶段评估产能、订单及现金回收情况。",place:"第二会议室",date:"2026-12-10",members:[actor],threshold:1,values:[80,84,89,91,83],disposition:"交割前由财务负责人完成回款凭证复核。",conditions:[{kind:"投后承诺",title:"按季度跟踪客户验收",owner:actor,due:"2027-03-31"}]},"2026-12-08",ic+"-proposal");
+   if(stage===3)check("convene",{project:id,subject:r.企业简称+"投资方案审议",memo:"按阶段评估产能、订单及现金回收情况。",place:"第二会议室",date:"2026-12-10",deadline:"2026-12-11",members:[actor],threshold:1,values:[80,84,89,91,83],disposition:"交割前由财务负责人完成回款凭证复核。",conditions:[{kind:"投后承诺",title:"按季度跟踪客户验收",owner:actor,due:"2027-03-31"}]},"2026-12-08",ic+"-proposal");
    if(stage>=4)clauseBook.apply(d,{action:"clCreate",project:id,kind:"信息披露",contract:n.协议签订[0].id,title:"提交年度预算与产销计划",lead:20,owner:actor,due:"2026-12-31"},user,"2026-11-20","cl-"+i);
   }
   for(const [i,f] of [...d.自管基金,...d.参股基金].entries()){
@@ -371,6 +377,7 @@ const demoData=(()=>{
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);
+  d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
   return d;
  }
  // Freeze supplementary fields at the reporting cut, using the same source sheets

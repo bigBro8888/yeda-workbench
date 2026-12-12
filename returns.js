@@ -127,11 +127,11 @@ const fundReturns=(()=>{
    if(!r.reason){t.known++;t.sum+=r.delta}
   }
   return '<h3>项目收益贡献 · '+esc(start)+' 至 '+esc(cut)+'</h3><p class="qr-call">可比路径 '+covered+' / '+rows.length+'，已核对路径贡献合计 '+money(sum)+' 万元。'+esc(leaders.join("。"))+(leaders.length?"。":"")+'</p>'+
-   '<p class="qr-note">累计毛损益 =（持仓公允价值 + 累计回收 − 累计已投）× 上级累计权益。本期贡献取两期毛损益之差。仅采用直接持有基金在两个基准日的估值，未扣管理费、税费及其他基金层费用。未覆盖的路径不按零计算，结果不等同于基金净损益。</p>'+
+   '<p class="qr-note">累计毛损益 =（持仓公允价值 + 累计回收 − 累计已投）× 上级累计权益。本期贡献为折算后的估值变化加新增回收、减新增成本。仅采用直接持有基金在两个基准日的估值，未扣管理费、税费及其他基金层费用。未覆盖的路径不按零计算，结果不等同于基金净损益。</p>'+
    table(["企业","可比路径","本期贡献（万元）"],[...totals.values()].map(t=>[esc(t.name),t.known+" / "+t.total,t.known===t.total?money(t.sum):"待核对"]))+
-   table(["投资路径","期初毛损益","期末毛损益","本期贡献","复核"],rows.map(r=>[esc(label(r.x)),money(r.a?.gain),money(r.b?.gain),money(r.delta),esc(r.reason||"可比")+" "+src(r.x.r,"基金投资情况","项目持仓估值","估值底稿")]))+
+   table(["投资路径","期初毛损益","期末毛损益","估值变化","新增回收","新增成本","本期贡献","复核"],rows.map(r=>[esc(label(r.x)),money(r.a?.gain),money(r.b?.gain),r.reason?"—":money((r.b.fair-r.a.fair)*r.x.share),r.reason?"—":money((r.b.received-r.a.received)*r.x.share),r.reason?"—":money(r.b.x.exposure-r.a.x.exposure),money(r.delta),esc(r.reason||"可比")+" "+src(r.x.r,"基金投资情况","项目持仓估值","估值底稿")]))+
    '<p>持仓底稿 · 估值、回收和已投为直接持有基金的原始金额，单位为万元。</p>'+
-   table(["出资基金 / 项目","基准日","公允价值","累计回收","累计已投","上级权益","估值依据"],rows.flatMap(r=>[r.a,r.b].filter(Boolean).map(({x,v,fair,received,date})=>[esc(x.names.slice(-2).join(" / ")),esc(date),fmt(fair),fmt(received),fmt(num(x.n["累计已投金额（万元）"])),x.share==null?"—":fmt(x.share*100)+"%"+(x.estimatedCost?"（估算）":""),esc(v?.估值依据||"—")])) )+
+   table(["出资基金 / 项目","基准日","公允价值","累计回收","累计已投","上级权益","估值依据"],rows.flatMap(r=>[r.a,r.b].filter(Boolean).map(({x,v,fair,received,date})=>[esc(x.names.slice(-2).join(" / ")),esc(date),fmt(fair),fmt(received),fmt(x.amount),x.share==null?"—":fmt(x.share*100)+"%"+(x.estimatedCost?"（估算）":""),esc(v?.估值依据||"—")])) )+
    (issues.length?'<p class="qr-note">关系复核 · '+issues.map(esc).join("、")+'</p>':"");
  }
  return {analyze,xirr,html,sample,contributions,positionHtml,end};

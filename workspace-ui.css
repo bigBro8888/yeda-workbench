@@ -491,3 +491,18 @@ nav.workspace-path {
  .eq-tools label{flex:1 0 100%;justify-content:space-between}
  .eq-tools button{flex:1}
 }
+
+#fee-fields select,#filing-sheet input{max-width:100%}
+#fee-preview{margin-top:18px;line-height:1.8}
+#dialogForm .fields [data-round][hidden]{display:none}
+#dialogForm .due-warning,.due-warning{color:#99430e;font-weight:600}
+
+.fee-paper{padding:20px 28px;border:1px solid #d7e1eb;border-top:4px solid #173958;margin-bottom:18px;line-height:1.85;color:#1c3553;overflow-wrap:anywhere}
+.fee-paper h3:first-child{text-align:center;letter-spacing:3px;font:600 24px/1.6 SimSun,serif;border-bottom:1px solid #ac915d;margin:0 0 8px;padding-bottom:12px}
+.fee-paper h3:first-child+p{color:#596e87;font-size:12px;text-align:right}
+.fee-paper b{font-variant-numeric:tabular-nums;font-size:17px}
+.fee-paper~button{margin-right:10px}
+@media print{dialog:has(.fee-paper) h2{display:none}.fee-paper{border-width:3px 0 1px}}
+.fee-auto{margin-top:20px;padding:16px 0;border-top:1px solid #dce4ed}
+.fee-auto summary{cursor:pointer;color:#154c96;font-weight:600}
+.fee-auto input{width:70px;margin-left:8px}

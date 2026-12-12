@@ -1,6 +1,6 @@
 "use strict";
 
-const chatPrompts=["最近有哪些报告可以查看？","各基金的认缴和实缴是多少？","哪些投后风险需要跟进？","哪些企业增收不增利？","横向对比各项目净利率"];
+const chatPrompts=["最近有哪些报告可以查看？","各基金的认缴和实缴是多少？","哪些投后风险需要跟进？","哪些企业增收不增利？","横向对比各项目净利率","哪些管理费已审批待付？","哪些整改已经逾期？"];
 let chatBook, chatPending="", chatDraft="", chatProject="";
 const chatPage=()=>page==="易投AI"||page==="智能问数";
 function chatStorage(){return team?sessionStorage:localStorage}
@@ -49,7 +49,16 @@ function chatRecords(){
  for(const r of db.settings.disclosures||[])add("公开披露",r.id,r.title,"已收录公告索引，可查阅披露原文。",{company:r.issuer,code:r.code,year:String(r.period||"").slice(0,4),date:r.day,url:r.link});
  for(const x of riskMonitor.signals(db,day()))add("风险线索",x.id,x.name+" · "+x.type,x.body+"（待核实）",{owner:x.owner,date:x.date,url:x.url});
  for(const r of risks())add("风险事项",r.projectId+"/"+r.id,r.企业名称+" · "+first(r.风险级别)+"风险",r.风险内容,{owner:r.projectId,date:r.发生时间});
+ const audited=typeof cashAudit==="undefined"?[]:cashAudit.reconcile(db).rows;
+ for(const x of intakeCore.riskDetails(db,day())){
+  add("整改进度",x.id,x.name+" · "+x.status,[x.text,"负责人 "+(x.owner||"待分派"),"期限 "+(x.due||"未设"),x.late?"已逾期":"",x.events.at(-1)?.reason].filter(Boolean).join(" · "),{owner:x.target,late:x.late,status:x.status});
+ }
  for(const fund of allFunds()){
+  for(const r of db.notes[fund.id]?.基金管理费||[]){
+   const match=feeDesk.match(fund,r,audited);
+   const amount=Number(r["本期应付管理费（万元）"]);
+   add("管理费",fund.id+"/"+r.id,(fund.基金简称||fund.基金名称)+" · "+r.缴付期间,[match.status,Number.isFinite(amount)?amount+" 万元":"金额待核",r.单号,r.计提?.basis].filter(Boolean).join(" · "),{fund:fund.id,status:match.status,period:r.缴付期间,amount});
+  }
   for(const r of db.notes[fund.id]?.["认缴/实缴信息"]||[]){
    const name=r.投资人名称||r.投资人||"未注明投资人";
    add("出资人",fund.id+"/"+r.id,name+" · "+fund.基金名称,"认缴 "+first(r["认缴金额（万元）"])+" 万元，实缴 "+first(r["实缴金额（万元）"])+" 万元。",{name,fund:fund.基金名称,record:r});
@@ -83,6 +92,28 @@ function chatLookup(q,thread){
   const r=previous[which];
   if(!r)return {text:"上一次结果没有这一项，请选择已列出的来源。",items:previous,context:prev};
   return {text:r.title+"\n"+(r.currency?"报表币种："+r.currency+"\n":"")+r.body.slice(0,2000),items:[r],context:{...prev,owner:r.owner||prev.owner}};
+ }
+ if(/管理费|整改|司法风险|工商变更|监管公告|舆情/.test(q)){
+  const fee=q.includes("管理费"),risk=q.includes("整改");
+  const kind=fee?"管理费":risk?"整改进度":"风险线索";
+  let list=base.filter(x=>x.type===kind);
+  const named=allFunds().find(f=>[f.基金名称,f.基金简称].some(n=>n&&q.includes(n)));
+  const entity=db.直投项目管理.find(p=>[p.项目名称,p.企业全称,p.企业简称].some(n=>n&&q.includes(n)));
+  const period=q.match(/20\d\dQ[1-4]/i)?.[0].toUpperCase();
+  if(fee){
+   if(named)list=list.filter(x=>x.fund===named.id);
+   if(period)list=list.filter(x=>x.period===period);
+   if(/待付|未付/.test(q))list=list.filter(x=>x.status==="待付款");
+   else if(/已付|已核对/.test(q))list=list.filter(x=>x.status==="已核对");
+  }else{
+   if(entity)list=list.filter(x=>x.owner===entity.id);
+   if(!risk)list=list.filter(x=>x.title.includes(q.match(/司法风险|工商变更|监管公告|舆情/)[0]));
+   else if(/逾期|超时/.test(q))list=list.filter(x=>x.late);
+   else if(/未销号|未完成/.test(q))list=list.filter(x=>x.status!=="已销号");
+   else if(/已销号/.test(q))list=list.filter(x=>x.status==="已销号");
+  }
+  const total=fee&&list.length&&list.every(x=>Number.isFinite(x.amount))?"，登记应付合计 "+list.reduce((s,x)=>s+x.amount,0).toLocaleString("zh-CN",{maximumFractionDigits:6})+" 万元":"";
+  return {text:kind+" · 符合条件 "+list.length+" 条"+total+(list.length>10?"，列示前 10 条":"")+"。\n"+list.slice(0,10).map(x=>x.title+"　"+x.body).join("\n"),items:list.slice(0,10),context:{intent:kind},computed:true};
  }
  const financial=/营收|营业收入|净利润|毛利|净利率|总资产|负债|现金流|货币资金|利润率/.test(q);
  let intent=/风险|预警|巡检/.test(q)?"风险":financial?"财务":/报告|财报|尽调|公告|披露|年报|季报|建议书/.test(q)?"报告":/LP|出资人|投资人/i.test(q)?"出资人":/基金|认缴|实缴/.test(q)?"基金":/直投|项目|企业/.test(q)?"项目":"";

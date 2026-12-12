@@ -10,7 +10,7 @@ const fundLens=(()=>{
  function breakdown(c,demo){
   return table(["路径及来源","上级累计权益","末层已投（万元）","穿透成本（万元）","穿透权益"],c.paths.map(x=>[
    esc(x.names.join(" → "))+(demo?"":btn("查底稿","cloudGo",JSON.stringify([x.module,x.r.id,"基金投资情况",x.k]),"link")),
-   pct(x.share)+(x.estimatedCost?"（估算）":""),esc(x.n["累计已投金额（万元）"]??"—"),fmt(x.exposure),pct(x.total)+(x.approx?"（估算）":"")]));
+   pct(x.share)+(x.estimatedCost?"（估算）":""),esc(x.amount??"—"),fmt(x.exposure),pct(x.total)+(x.approx?"（估算）":"")]));
  }
  function reverse(d,p){
   const result=investor.groupTrace(d),c=result.companies.find(x=>investor.entityKey(x.p)===investor.entityKey(p));
@@ -210,11 +210,11 @@ const fundLens=(()=>{
    const facts=item("直接权益",pct(x.part))+item("穿透权益",pct(x.total))+
     (fund?item("上级认缴",money(x.n["我方认缴规模（万元）"]))+item("上级实缴",money(x.n["我方实缴规模（万元）"]))+
       item("该基金认缴",money(x.n["基金认缴规模（万元）"]))+item("该基金实缴",money(x.n["基金实缴规模（万元）"])):
-      item("直接投资成本",money(x.n["累计已投金额（万元）"]))+item("本路径成本",money(x.exposure))+
+      item("直接投资成本",money(x.amount))+item("本路径成本",money(x.exposure))+
       (mark?.date?item("未退出公允价值",money(mark.fair))+item("累计回收",money(mark.paid)):""));
    const events=(x.n.权益变更||[]).filter(e=>!cut||e.date<=cut);
    const trail=events.length?'<details><summary>权益变更记录 · '+events.length+'</summary>'+
-    events.slice().reverse().map(e=>'<p>'+esc(e.date+"　"+e.type+"　"+e.before+"% → "+e.after+"%")+'<br>'+esc(e.basis)+'</p>').join("")+'</details>':"";
+    events.slice().reverse().map(e=>'<p>'+esc(e.date+"　"+e.type+(e.round?" · "+e.round+" · "+e.amount+" 万元":"")+"　"+e.before+"% → "+e.after+"%")+'<br>'+esc(e.basis)+'</p>').join("")+'</details>':"";
    const detail='<details class="fp-info"><summary>持仓详情</summary><div><p>'+esc(x.names.join(" → "))+'</p><div class="fp-facts">'+facts+'</div><p>比例依据　'+esc(x.basis)+'</p>'+trail+'<p>有效期　'+esc(x.n.生效日期||"未填")+' 至 '+esc(x.n.失效日期||"长期")+(x.n.失效日期?"（不含）":"")+'</p>'+
     (mark?'<p>'+esc(mark.gap||("直接持有人估值日 "+mark.date+" · "+(mark.basis||"未填估值依据")))+'</p>':"")+
     (status?'<p>'+esc(x.warning?"关系异常":"当前档案状态")+'　'+esc(status)+'</p>':"")+'</div></details>';
@@ -308,7 +308,7 @@ const fundLens=(()=>{
   for(const r of rows){
    if(r.k!=="已投项目信息"||!r.t||reported.has(r.r.id)||seen.has(r.n))continue;
    seen.add(r.n);
-   add(r.r,{name:r.t.企业全称||r.t.项目名称,code:r.t.统一社会信用代码,cost:r.n["累计已投金额（万元）"]},"本地台账");
+   add(r.r,{name:r.t.企业全称||r.t.项目名称,code:r.t.统一社会信用代码,cost:"amount" in r?r.amount:intakeCore.costAt(r.n,end)},"本地台账");
   }
   const matches=[],possible=[];
   const count=items=>new Set(items.map(i=>i.fund.id)).size;
@@ -373,7 +373,7 @@ const fundLens=(()=>{
   const total=known.reduce((s,c)=>s+c.exposure,0);
   const jump=p=>sample?esc(name(p)):btn(name(p),"cloudGo",JSON.stringify([d.自管基金.includes(p)?"自管基金":d.参股基金.includes(p)?"参股基金":"直投项目管理",p.id]),"link");
   const summary=[["下级基金",new Set(rows.filter(x=>x.k==="已投子基金信息"&&!x.warning).map(x=>x.t.id)).size],["底层企业",companies.length],["多路持有",multi.length],["已知穿透成本 · 万元",known.length?fmt(total):"—"]];
-  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目已投金额计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，权益按生效日回溯，成本取该段登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
+  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目已投金额计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，权益和追加投资按生效日回溯，期初成本取登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
   const paths=c=>'<details><summary>'+jump(c.p)+' · '+c.paths.length+' 条路径 · '+fmt(c.exposure)+' 万元</summary>'+c.paths.map(r=>'<p>'+esc(r.names.join(" → "))+'　'+fmt(r.exposure)+' 万元'+(r.estimatedCost?"（估算）":"")+'</p>').join("")+'</details>';
   let body="";
   if(periodMode(mode))body=comparison(d,root,sample,cut,start,mode==="收益贡献");

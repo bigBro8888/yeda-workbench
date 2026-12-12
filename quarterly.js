@@ -206,6 +206,7 @@ const quarterly=(()=>{
   const options='<select id="iv-period" aria-label="季报基准季度">'+list.map(k=>'<option '+(k===q?"selected":"")+'>'+qname(k)+'</option>').join("")+'</select>';
   const review=fundReturns.analyze(d,root,q,index);
   const historical=investor.trace(d,root,review.cut);
+  const dated=intakeCore.riskAt(d,review.cut,new Set(historical.rows.map(x=>x.t?.id)));
   companies=historical.companies;
   issues=historical.issues;
   projects=[...new Set(companies.flatMap(c=>[...c.projects]))];
@@ -265,7 +266,7 @@ const quarterly=(()=>{
    for(const n of get(p,"重大风险事项")){
     const m=String(n.发生日期||"").match(/^(\d{4})-(\d\d)-\d\d/);
     if(!m){notes.push(label+" 有风险记录缺少有效日期。");continue}
-    if(+m[1]*4+Math.floor((+m[2]-1)/3)===q)risks.push([src(p,"投后管理","重大风险事项",label),esc(n.发生日期),esc(n.风险级别),esc(n.风险内容),esc(first(intakeCore.riskState(n)))]);
+    if(+m[1]*4+Math.floor((+m[2]-1)/3)===q)risks.push([src(p,"投后管理","重大风险事项",label),esc(n.发生日期),esc(n.风险级别),esc(n.风险内容),esc(first(dated.find(t=>t.target===p.id&&t.risk===n.id)?.status,"历史状态待核"))]);
    }
   }
   const memo=comparisons.map(([label,base])=>{
@@ -284,7 +285,7 @@ const quarterly=(()=>{
    '<h2>02　业绩变化与核对</h2>'+chart+'<p>'+basis+'　·　以下为业绩表登记值，流水复算结果单独列示。</p>'+table(["报告期",...selected.map(j=>labels[j])],history.map((r,i)=>[ticks[i],...selected.map(j=>metric(r,j,q-span+1+i))]))+
    '<p class="qr-note">累计回款与向投资人分配的金额分开核算。缺少逐笔估值、费用和现金流勾稽时，不将业绩变化归因于某家企业。</p>'+
    fundReturns.html(d,root,q,index,src,cur)+attribution+fundReturns.positionHtml(d,root,fundReturns.end(q-1),review.cut,src)+'<h2>03　企业经营与风险</h2><p>季末关联项目中有 '+fin.length+' / '+projects.length+' 个项目的本季财报符合统计口径。金额单位为万元，按原币展示。</p>'+(fin.length?table(["企业","币种","累计营收","同比","累计净利润","同比"],fin):'<p>本季无符合统计口径的财报，未计算经营指标。详见复核清单。</p>')+signals.slice(1).map(s=>'<p>'+s+'</p>').join("")+
-   '<p class="qr-note">同比采用上年同季累计值。缺报、币种不一致、上年基数非正或版本不唯一时不计算。风险按发生日期筛选，处置状态为当前记录。</p>'+(risks.length?table(["企业","发生日期","级别","风险内容","当前状态"],risks):'<p>按发生日期核对 '+projects.length+' 个项目的风险台账，本季度新增登记 0 条。</p>')+(q<now.getFullYear()*4+Math.floor(now.getMonth()/3)?revenueWatch(d,projects,q):"")+
+   '<p class="qr-note">同比采用上年同季累计值。缺报、币种不一致、上年基数非正或版本不唯一时不计算。风险按发生日期筛选，处置状态按季末已生效的整改记录还原。</p>'+(risks.length?table(["企业","发生日期","级别","风险内容","季末状态"],risks):'<p>按发生日期核对 '+projects.length+' 个项目的风险台账，本季度新增登记 0 条。</p>')+(q<now.getFullYear()*4+Math.floor(now.getMonth()/3)?revenueWatch(d,projects,q):"")+
    '<h2>04　当前持有关系与投资底稿</h2><p class="qr-note">截至 '+review.cut+'，按持有期登记筛选，未填生效日期的关系列入复核清单。折算金额为上级累计权益乘本层已投或实缴金额，各层不可直接累加。名称、行业取当前档案。</p>'+concentrate+summary+detail+
    '<h2>05　复核清单</h2>'+[...new Set([...notes,...review.issues,...(review.gap!=null&&Math.abs(review.gap)>0.00005?["未解释损益差额 "+review.gap.toFixed(4)+" 万元，请核对归因明细。"]:[]),...(review.parts.some(([,v])=>v==null)?["存在未填报的损益因素，不能视为零。"]:[]),...issues.map(x=>"投资关系待核对 · "+x),...(!Object.keys(cur).length?["缺少唯一的当季基金业绩底稿，请补齐或核对。"]:[]),"签发前核对季末持仓、估值依据、费用与分配流水。"])].map(x=>'<p>□　'+esc(x)+'</p>').join("")+'<div class="qr-foot">内部复核使用　·　'+qname(q)+'　/　'+esc(root.基金名称)+'</div></div>';
   function customChapter(c){

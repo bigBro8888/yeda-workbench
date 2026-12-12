@@ -173,6 +173,27 @@ const intakeCore=(()=>{
    db.settings.collaboration=items;
   }
  }
+ // Reconstruct assignments and reviews from dated events, never from a later cached status.
+ function riskAt(db,cut,targets){
+  const rows=[];
+  for(const t of riskDetails(db,cut,targets)){
+   const risk=t.risk&&db.notes[t.target]?.重大风险事项?.find(n=>n.id===t.risk);
+   const signal=!risk&&db.settings.collaboration?.find(x=>x.id===t.id);
+   const date=risk?.发生日期||signal?.date;
+   if(!validDate(date)||date>cut)continue;
+   const events=t.events.filter(e=>validDate(e.date)&&e.date<=cut).sort((a,b)=>a.date.localeCompare(b.date));
+   const assigned=events.filter(e=>e.action==="riskAssign").at(-1);
+   const first=t.events.find(e=>e.action==="riskAssign");
+   const owner=assigned?.owner||(signal?(first?first.previousOwner:signal.assignee):"")||"";
+   const due=assigned?.due||(signal?(first?first.previousDue:signal.due):"")||"";
+   const closed=risk?.销号日期||signal?.closed;
+   const reviewed=t.approval?.reviewedAt?.slice(0,10);
+   const status=validDate(closed)&&closed<=cut?"已销号":({riskApprove:"已销号",riskReturn:"已退回",riskAssign:"整改中",riskSubmit:"待复核"})[events.at(-1)?.action]||
+    (reviewed&&reviewed>cut?"待审批":signal?"整改中":t.status==="已销号"&&!t.events.length&&!validDate(closed)?"历史状态待核":"待分派");
+   rows.push({...t,date,status,owner,due,events,late:!!due&&due<cut&&status!=="已销号",prior:""});
+  }
+  return rows;
+ }
  function riskCases(db){
   return [...manualCases(db),...(db.settings.intake||[]).filter(t=>t.risk),...(db.settings.collaboration||[]).filter(t=>t.signal)];
  }
@@ -230,7 +251,7 @@ const intakeCore=(()=>{
  }
  // A percentage revision does not create another investment or duplicate its cost.
  const shareKey="权益比例（%）";
- const changeTypes=["融资稀释","份额调整","部分转让","协议调整","登记更正"];
+ const changeTypes=["融资稀释","份额调整","部分转让","协议调整","登记更正","追加投资"];
  const validRate=v=>/^\d{1,3}(?:\.\d{1,10})?$/.test(String(v))&&+v>0&&+v<=100;
  const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&shift(v,0)===v;
  function equityAt(link,cut){
@@ -245,18 +266,45 @@ const intakeCore=(()=>{
   }
   return result;
  }
+ const invested="累计已投金额（万元）";
+ function costAt(link,cut){
+  let cost=link[invested];
+  if(link.历史成本受限)return null;
+  for(const e of (link.权益变更||[]).slice().reverse()){
+   if(e.date<=cut)break;
+   if(e.type==="追加投资"){
+    if(+cost!==+e.costAfter||!(+e.costBefore>=0))return null;
+    cost=e.costBefore;
+   }
+  }
+  return cost;
+ }
+ function addRound(link,b,entry){
+  const before=String(link[invested]),amount=String(b.amount??"").trim(),round=String(b.round??"").trim();
+  const valid=v=>/^\d{1,10}(?:\.\d{1,6})?$/.test(v);
+  check(valid(before)&&valid(amount)&&+amount>0,"请核对已投成本、追加金额（万元，最多六位小数）");
+  check(round&&round.length<=40,"请填写投资轮次");
+  check(!link.权益变更?.some(e=>e.type==="追加投资"&&e.basis===entry.basis),"追加投资凭证已登记");
+  const micro=v=>BigInt(v.split(".")[0])*1000000n+BigInt((v.split(".")[1]||"").padEnd(6,"0"));
+  const sum=micro(before)+micro(amount);
+  const after=String(sum/1000000n)+"."+String(sum%1000000n).padStart(6,"0");
+  check(valid(after),"追加后超出金额范围");
+  Object.assign(entry,{round,amount,costBefore:before,costAfter:after});
+  link[invested]=after;
+ }
  function changeEquity(link,b,actor,today){
   check(link?.关联档案&&validDate(link.生效日期),"请先关联档案并补齐持有生效日");
   const before=link[shareKey],after=String(b.after??"").trim();
   check(validRate(before)&&equityAt(link,today)!=null,"请核对原登记比例和变更记录，不能使用实缴估算值");
   const last=link.权益变更?.at(-1)?.date||link.生效日期;
   check(validDate(b.date)&&b.date>last&&b.date<=today&&(!link.失效日期||b.date<link.失效日期),"生效日须晚于 "+last+"，在持有期内且不晚于今天");
-  check(validRate(after)&&+after!==+before,"新比例须大于 0 且不超过 100%，并与原比例不同。完全退出请登记失效日期");
+  check(validRate(after)&&(b.type==="追加投资"||+after!==+before),"新比例须大于 0 且不超过 100%，并与原比例不同。完全退出请登记失效日期");
   check(changeTypes.includes(b.type),"请选择权益变更类型");
   if(["融资稀释","部分转让"].includes(b.type))check(+after<+before,"稀释或转让后的比例应低于原比例");
   const basis=String(b.basis??"").trim();
   check(basis&&basis.length<=200,"请填写变更依据，最多 200 字");
   const entry={date:b.date,type:b.type,before,after,basis,actor,recorded:today};
+  if(b.type==="追加投资")addRound(link,b,entry);
   (link.权益变更??=[]).push(entry);
   link[shareKey]=after;
   return entry;
@@ -277,7 +325,7 @@ const intakeCore=(()=>{
    check(!seen.has(code||name),"同一企业存在重复持仓，请核对");
    seen.add(code||name);
    const amount=(k,max)=>{
-    const s=String((k===shareKey?equityAt(link,end):link[k])??"").trim();
+    const s=String((k===shareKey?equityAt(link,end):costAt(link,end))??"").trim();
     check(/^\d+(\.\d{1,10})?$/.test(s)&&s.length<=24&&+s<=max,"请核对 "+name+" 的"+k);
     return s;
    };
@@ -312,7 +360,7 @@ const intakeCore=(()=>{
    const engine=typeof require==="function"&&typeof module!=="undefined"?require("./waterfall.js"):waterfall;
    return engine.apply(db,b,user,today,id);
   }
-  if(["resAdd","resAssign","resSubmit","resReturn","resAccept","convene","vote","withdraw","ddCreate","ddAssign","ddSubmit","ddApprove","ddReturn"].includes(b.action)){
+  if(["resAdd","resAssign","resSubmit","resReturn","resAccept","convene","vote","withdraw","extend","ddCreate","ddAssign","ddSubmit","ddApprove","ddReturn"].includes(b.action)){
    const engine=typeof require==="function"&&typeof module!=="undefined"?require("./committee.js"):committee;
    return engine.apply(db,b,user,today,id);
   }
@@ -503,6 +551,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {riskAt,costAt,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

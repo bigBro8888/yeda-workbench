@@ -149,6 +149,16 @@ def run():
         data=send({"name":"丙","role":"审批人"},"vote",**vote)["data"]
         assert data["settings"]["committees"][0]["status"]=="已通过"
         denied(admin,"withdraw",id=m["id"],comment="不可撤销")
+        from datetime import timedelta
+        denied(admin,"convene",deadline="2000-03-01",**meeting)
+        pending=send(admin,"convene",deadline=meeting["date"],**meeting)["data"]["settings"]["committees"][0]
+        extension=dict(id=pending["id"],deadline=(date.today()+timedelta(days=2)).isoformat(),comment="补充底稿")
+        denied(audit,"extend",**extension)
+        extended=send(admin,"extend",**extension)["data"]["settings"]["committees"][0]
+        assert extended["extensions"][0]["from"]==meeting["date"]
+        result=send(audit,"vote",id=pending["id"],choice="回避",comment="关联方")["data"]["settings"]["committees"][0]
+        assert result["status"]=="需重议" and not result["votes"] and result["recusals"][0]["actor"]=="乙"
+        denied(audit,"vote",id=pending["id"],choice="同意",comment="不得改投")
         from store import workflow,confirm_receipt
         with connect(folder) as con:
             data["notes"]["F"]["认缴/实缴信息"]=[{"id":"L1","投资人名称":"测试 LP","实缴金额（万元）":100}]

@@ -134,6 +134,7 @@ def project(con,user):
                 result=pick(r,keys)
                 if section in LINKS:
                     if r.get("权益变更") and "权益比例（%）" in result:result["历史权益受限"]=True
+                    if "累计已投金额（万元）" in result and any(e.get("type")=="追加投资" for e in r.get("权益变更",[])):result["历史成本受限"]=True
                     linked=active.get(r.get("关联档案"))
                     if not linked or (linked["kind"]==PROJECT)!=(LINKS[section]=="项目名称"):continue
                     result.update(关联档案=linked["target"])

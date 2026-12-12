@@ -47,7 +47,10 @@ const reportSections=(()=>{
    note=(ctx.year?ctx.year+" 年末":"当前")+"持仓按企业合并投资路径，分类采用当前档案。未计入成本不完整的企业 "+(companies.length-known.length)+" 家。";
   }else if(risk.includes(source)){
    const {d,projects}=ctx;
-   if(source===risk[0]){
+   if(ctx.riskCut){
+    rows=grouped(source===risk[0]?ctx.progress.filter(t=>t.risk&&t.status!=="已销号").map(t=>[t.level||"未分级",1]):ctx.progress.map(t=>[t.status,1]));
+    note="按 "+ctx.riskCut+" 的持仓与整改事件还原，仅列入可追溯的跟踪事项。";
+   }else if(source===risk[0]){
     rows=grouped(projects.flatMap(p=>(d.notes[p.id]?.重大风险事项||[]).filter(intakeCore.openRisk).map(r=>[r.风险级别||"未分级",1])));
     note="按当前档案中的未关闭重大风险统计，不受财报期间限制。";
    }else{

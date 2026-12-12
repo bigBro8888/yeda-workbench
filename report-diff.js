@@ -3,6 +3,14 @@ const reportDiff=(()=>{
  const clean=s=>String(s??"").replace(/\s+/g," ").trim();
  const title=s=>clean(s).replace(/^\d{1,3}(?:[.、．]\s*|\s+)/,"");
  const identity=cfg=>JSON.stringify([cfg.fund,cfg.kind,cfg.subject||"",cfg.quarter||""]);
+ function periods(list,id){
+  const decode=r=>{try{const x=JSON.parse(r?.series);return Array.isArray(x)&&x.length===4&&x[3]?x:null}catch{return null}};
+  const now=decode(list.find(x=>x.id===id));
+  return !now?[]:list.filter(r=>{
+   const x=decode(r);
+   return x&&x[3]!==now[3]&&x.slice(0,3).every((v,i)=>v===now[i]);
+  });
+ }
  function earlier(list,id){
   const i=list.findIndex(x=>x.id===id),series=list[i]?.series;
   return series?list.slice(i+1).filter(x=>x.series===series):[];
@@ -91,6 +99,6 @@ const reportDiff=(()=>{
    (changes.length?changes.map((c,i)=>'<details class="rd-section" '+(i===0?"open":"")+'><summary>'+c.kind+' · '+esc(c.name)+'　'+c.changes.length+' 项</summary>'+
     (c.changes.length?table(["位置","基准稿","当前稿"],c.changes.map(x=>[esc(x.label),cell(x.old,x.now),cell(x.now,x.old)])):"")+'</details>').join(""):'<p>未发现可比较的内容变化。</p>');
  }
- return {identity,earlier,parse,compare,render};
+ return {identity,periods,earlier,parse,compare,render};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=reportDiff;

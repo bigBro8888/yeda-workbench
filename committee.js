@@ -182,6 +182,10 @@ const committee=(()=>{
    const repeats=duplicates(db,r);
    check(!repeats.length||text(b.explanation,500),"有同名或同信用代码项目，请记录查重结论");
    m={id,project:r.id,subject:b.subject,place:b.place,date:b.date,members:b.members,threshold:b.threshold,author:who,created:today,memo:b.memo,values:b.values,score:score(b.values),votes:[],status:"表决中",duplicates:repeats.map(x=>x.项目名称),explanation:repeats.length?b.explanation:"",snapshot:{项目名称:r.项目名称,企业全称:r.企业全称,拟投资金额:r.拟投资金额,投前估值:r.投前估值,投资轮次:r.投资轮次,项目状态:r.项目状态}};
+   if(b.deadline){
+    check(validDate(b.deadline)&&b.deadline>=m.date,"表决截止日不能早于会议日");
+    m.deadline=b.deadline;
+   }
    m.conditions=parseConditions(b.conditions??[],m.date,user,id);
    m.diligence=brief(db,r.id);
    if(m.diligence.some(attention)){
@@ -192,21 +196,33 @@ const committee=(()=>{
   }else{
    check(m&&m.status==="表决中","当前会议已结束或不存在");
    check(text(b.comment,1000),"请填写处理意见");
-   if(b.action==="withdraw"){
+   if(b.action==="extend"){
+    check(writer&&m.author===who,"仅发起人可调整表决期限");
+    check(validDate(b.deadline)&&b.deadline>=(m.date>today?m.date:today)&&(!m.deadline||b.deadline>m.deadline),"请设置晚于原期限且不早于今天和会议日的新期限");
+    (m.extensions??=[]).push({actor:who,date:today,from:m.deadline||"",to:b.deadline,reason:b.comment.trim()});
+    m.deadline=b.deadline;
+   }else if(b.action==="withdraw"){
     check(writer&&m.author===who,"仅发起人可撤回");
     m.status="已撤回";m.reason=b.comment;
    }else{
     check(b.action==="vote"&&["审批人","管理员"].includes(user.role)&&m.members.includes(who)&&(user.local||m.author!==who),"无本次会议表决权限");
     check(today>=m.date,"会议日期尚未到达");
-    check(!m.votes.some(v=>v.actor===who),"已表决，不可重复提交");
-    check(["同意","不同意","弃权"].includes(b.choice),"请选择表决意见");
-    m.votes.push({actor:who,date:today,choice:b.choice,comment:b.comment});
-    if(m.votes.length===m.members.length)m.status=m.votes.filter(v=>v.choice==="同意").length>=m.threshold?"已通过":"未通过";
+    check(!m.deadline||m.deadline>=today,"表决期限已过，请发起人延期或撤回");
+    check(![...m.votes,...(m.recusals||[])].some(v=>v.actor===who),"已表决或回避，不可重复提交");
+    if(b.choice==="回避"){
+     (m.recusals??=[]).push({actor:who,date:today,choice:b.choice,comment:b.comment.trim()});
+    }else{
+     check(["同意","不同意","弃权"].includes(b.choice),"请选择表决意见");
+     m.votes.push({actor:who,date:today,choice:b.choice,comment:b.comment});
+    }
+    const eligible=m.members.length-(m.recusals?.length||0);
+    if(eligible<m.threshold)m.status="需重议";
+    else if(m.votes.length===eligible)m.status=m.votes.filter(v=>v.choice==="同意").length>=m.threshold?"已通过":"未通过";
    }
    if(m.status!=="表决中")m.closed=today;
   }
   const n=db.notes[r.id]??={};
-  (n.变更记录??=[]).unshift({操作:"投委会 · "+m.subject+" · "+m.status,填写人:who,填写时间:today});
+  (n.变更记录??=[]).unshift({操作:"投委会 · "+m.subject+" · "+(b.action==="extend"?"延期至 "+m.deadline:b.choice==="回避"?"声明回避 · "+m.status:m.status),填写人:who,填写时间:today});
  }
  return {conditionTypes,conditions,resolutionTasks,areas,checklist,items,brief,attention,dimensions,duplicates,score,parse,apply};
 })();

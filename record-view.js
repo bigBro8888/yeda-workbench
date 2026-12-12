@@ -1,18 +1,18 @@
 "use strict";
 const recordView=(()=>{
- let origin=null;
- function context(){
-  return origin&&origin.dest[0]===page&&origin.dest[1]===rid&&origin.dest[3]===sub?origin:null;
- }
  function defaults(){
-  const o=context();if(!o)return {};
-  return sub==="财务情况"?{报表类型:o.term==="全年"?"年度报表":"季度报表",年度:o.year,期间:o.term}:{报告年度:o.year,报告季度:o.term,报告分类:o.term==="全年"?"年度报告":"季度报告",上传日期:day()};
+  const parent=workspaceNav.source();
+  if(parent?.[0]!=="投后管理"||parent[2]!=="收集中心")return {};
+  const [,year,,term,mode]=parent;
+  if(!year||!term)return {};
+  if(sub==="财务情况"&&proj()&&!mode.startsWith("fund")){
+   return {报表类型:term==="全年"?"年度报表":"季度报表",年度:year,期间:term};
+  }
+  if(sub==="定期报告"&&fund()&&mode.startsWith("fund")){
+   return {报告年度:year,报告季度:term,报告分类:term==="全年"?"年度报告":"季度报告",上传日期:day()};
+  }
+  return {};
  }
- document.addEventListener("click",e=>{
-  const b=e.target.closest("[data-rv-entry]");if(!b)return;
-  origin=JSON.parse(b.dataset.rvEntry);navigate(...origin.dest);
- });
- window.addEventListener("hashchange",()=>{if(origin&&location.hash!==("#"+origin.dest.map(encodeURIComponent).join("/")))origin=null});
  const rows=(r,k)=>db.notes[r.id]?.[k]||[];
  const show=x=>esc(first(x));
  const num=x=>x==null||x===""?"—":Number.isFinite(+x)?Number(x).toLocaleString("zh-CN",{maximumFractionDigits:4}):show(x);
@@ -23,11 +23,11 @@ const recordView=(()=>{
  }
  function header(r,tree){
   const f=fund(),isPost=!f&&projectDetailMode()==="post";
-  const back=context()?link("‹ 返回收集中心","投后管理",context().year,"收集中心",context().term,context().mode):isPost?btn("‹ 投后管理","nav","投后管理","link"):"";
+  const back=workspaceNav.backLink()||(isPost?btn("‹ 投后管理","nav","投后管理","link"):"");
   const shortcut=f?(page==="自管基金"&&!scopedReader()?link("募资管理","募资管理",rid):"")+link("组合投后风险","投后管理",rid,"组合风险")+link("数据穿透","数据穿透",rid)+link("投资报告","投资报告",rid):committeeDesk.jump(r,"投委会")+link(isPost?"投前档案":"投后档案",page,rid,isPost?"项目概况":"企业概况","",isPost?"pre":"post");
   const title=f?r.基金名称:r.项目名称;
   const tabs=Object.keys(tree).map(k=>btn(k,"detailGroup",k,k===group?"active":"")).join("");
-  return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div><div class="rv-title"><h1>'+show(title)+'</h1><div><span class="rv-tag">'+show(f?r.基金状态:r.项目状态)+'</span>'+show(f?r.基金经理:r.项目经理)+'　·　'+show(r.管理平台)+'</div></div><div class="rv-tools">'+back+personal.tools()+shortcut+btn("业务动态","cyHistory","","link")+btn("编辑","edit",r.id)+btn("返回列表","nav",page)+'</div></div><div class="rv-tabs">'+tabs+'</div></div>';
+  return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div><div class="rv-title"><h1>'+show(title)+'</h1><div><span class="rv-tag">'+show(f?r.基金状态:r.项目状态)+'</span>'+show(f?r.基金经理:r.项目经理)+'　·　'+show(r.管理平台)+'</div></div><div class="rv-tools">'+back+personal.tools()+shortcut+btn("业务动态","cyHistory","","link")+btn("编辑","edit",r.id)+(workspaceNav.fromList()?"":btn("返回列表","listBack",page))+'</div></div><div class="rv-tabs">'+tabs+'</div></div>';
  }
  function overview(r){
   const f=fund();
@@ -59,19 +59,20 @@ const recordView=(()=>{
   const quarters=["一季度","二季度","三季度","四季度","全年"],term=quarters.includes(sub)?sub:quarters[(q+3)%4];
   const isChild=detailMode.startsWith("fund"),missing=detailMode.endsWith("-missing");
   const mode=isChild?"fund":"equity";
+  workspaceNav.setCollection(year,term,detailMode||mode);
   const route=(text,m,active)=>btn(text,"cloudGo",JSON.stringify(["投后管理",year,"收集中心",term,m]),active?"active":"");
   const items=isChild?allFunds().flatMap(f=>rows(f,"已投子基金信息").map(edge=>({owner:f,r:investor.resolve(db,"已投子基金信息",edge),label:edge.基金名称}))):db.直投项目管理.filter(p=>intakeCore.managed(db,p.项目状态)).map(r=>({r,label:r.项目名称}));
   const records=items.map(({owner,r,label})=>{
    const match=r&&rows(r,isChild?"定期报告":"财务情况").find(x=>isChild?String(x.报告年度)===year&&(term==="全年"?["全年","年度","年度报告","年报"].includes(x.报告季度||x.报告分类):[term,"第"+term,"Q"+(quarters.indexOf(term)+1)].includes(x.报告季度)):String(x.年度)===year&&x.期间===term);
    const status=!r?"待关联":match?"已录入":"待补";
    const dest=!r?[db.自管基金.includes(owner)?"自管基金":"参股基金",owner.id,"基金投资情况","已投子基金信息"]:isChild?[db.自管基金.includes(r)?"自管基金":"参股基金",r.id,"日常管理","定期报告"]:["直投项目管理",r.id,"财务情况","财务情况","post"];
-   const primary=btn(!r?"关联档案":match?"查看明细":"去补录","rvEntry","","link").replace('data-a="rvEntry"','data-rv-entry="'+esc(JSON.stringify({dest,year,term,mode:detailMode||mode}))+'"');
-   return {match,cells:[link(first(r?.基金名称,label),...dest),show(owner?.基金简称||owner?.基金名称||r?.出资主体),year+"年 "+term,'<span class="rv-tag '+(match?"":"pending")+'">'+status+'</span>',show(isChild?r?.基金经理:r?.项目经理),show(match?.上传日期||match?.填写时间),primary]};
+   const primary=link(!r?"关联档案":match?"查看明细":"去补录",...dest);
+   return {match,cells:[link(first(r?.基金名称,r?.项目名称,label),...dest),show(owner?.基金简称||owner?.基金名称||r?.出资主体),year+"年 "+term,'<span class="rv-tag '+(match?"":"pending")+'">'+status+'</span>',show(isChild?r?.基金经理:r?.项目经理),show(match?.上传日期||match?.填写时间),primary]};
   });
   const done=records.filter(x=>x.match).length;
   const select=(id,label,arr,value)=>'<select id="'+id+'" aria-label="'+label+'">'+arr.map(o=>'<option '+(o===value?"selected":"")+'>'+o+'</option>').join("")+'</select>';
   const years=Array.from(new Set([year,...Array.from({length:12},(_,i)=>String(last.getFullYear()-i))])).sort().reverse();
-  return '<div class="rv-collect"><div class="bar"><h2>收集中心</h2>'+link("报送任务","投后管理","","报送任务")+link("返回在管项目","投后管理")+'</div><div class="rv-tabs">'+route("股权直投","equity",!isChild)+route("子基金投资","fund",isChild)+'</div><div class="rv-filter">'+select("rv-year","报告年度",years,year)+select("rv-term","报告期间",quarters,term)+route("全部 "+records.length,mode,!missing)+route("待处理 "+(records.length-done),mode+"-missing",missing)+'</div><div class="rv-progress"><progress max="'+(records.length||1)+'" value="'+done+'"></progress>已录入 '+done+' / '+records.length+'　'+(isChild?"按母基金的投资记录核对下级基金定期报告":"按在管项目核对财务报表")+'</div>'+table([isChild?"子基金名称":"项目名称",isChild?"上级基金":"出资主体","报告期","状态","负责人","录入日期","操作"],records.filter(x=>!missing||!x.match).map(x=>x.cells))+'<p class="muted">状态依据本地档案，未向外部机构发送通知。'+(isChild?"同一子基金有多支出资基金时逐条展示。":"")+'</p></div>';
+  return '<div class="rv-collect"><div class="rv-tabs">'+route("股权直投",missing?"equity-missing":"equity",!isChild)+route("子基金投资",missing?"fund-missing":"fund",isChild)+'</div><div class="rv-filter">'+select("rv-year","报告年度",years,year)+select("rv-term","报告期间",quarters,term)+route("全部 "+records.length,mode,!missing)+route("待处理 "+(records.length-done),mode+"-missing",missing)+'</div><div class="rv-progress"><progress max="'+(records.length||1)+'" value="'+done+'"></progress>已录入 '+done+' / '+records.length+'　'+(isChild?"按母基金的投资记录核对下级基金定期报告":"按在管项目核对财务报表")+'</div>'+table([isChild?"子基金名称":"项目名称",isChild?"上级基金":"出资主体","报告期","状态","负责人","录入日期","操作"],records.filter(x=>!missing||!x.match).map(x=>x.cells))+'<p class="muted">状态依据本地档案，未向外部机构发送通知。'+(isChild?"同一子基金有多支出资基金时逐条展示。":"")+'</p></div>';
  }
  document.addEventListener("change",e=>{
   if(["rv-year","rv-term"].includes(e.target.id))navigate("投后管理",$("#rv-year").value,"收集中心",$("#rv-term").value,detailMode);

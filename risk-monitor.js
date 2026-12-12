@@ -64,11 +64,12 @@ const riskMonitor=(()=>{
     }))+'</details>');
  }
  function screen(){
-  const rows=signals(db,day()),filter=sub||"全部",types=["全部",...new Set(rows.map(x=>x.type))];
-  const choices=types.map(t=>btn(t+" "+rows.filter(x=>t==="全部"||x.type===t).length,"cloudGo",JSON.stringify(["投后管理","","风险监测",t]),filter===t?"active":"")).join("");
+  const rows=signals(db,day()),types=["全部",...new Set(rows.map(x=>x.type))];
+  const filter=types.includes(sub)?sub:"全部";
+  const choices=types.map(t=>btn(t+" "+rows.filter(x=>t==="全部"||x.type===t).length,"cloudGo",JSON.stringify(["投后管理","","风险监测",t,detailMode]),filter===t?"active":"")).join("");
   const records=rows.filter(x=>filter==="全部"||x.type===filter);
   const actions=(db.settings.collaboration||[]);
-  return '<div class="cy-intro"><div><h1>风险监测</h1><span>按最近已结束季度核对缺报，财务指标取最新可用季度 · 营收同比下降 ≥ 20%、净利润为负、资产负债率 ≥ 80% · 普通事项提前 30 天，投资条款按各自提醒日</span></div>'+btn("返回在管项目","cloudGo",JSON.stringify(["投后管理"]))+'</div>'+salesPanel()+intakeDesk.register()+panel('<div class="bar iv"><div class="pills">'+choices+'</div></div><p>预警用于筛查，请核对底稿后处理。外部数据按统一社会信用代码匹配，未经人工确认。</p>'+(team?.user.role==="管理员"&&team.services.watch?btn("同步授权风险源","watchSync"):"")+table(["项目","信号","依据","时间","级别","跟进"],records.map(x=>{
+  return '<p class="muted">按最近已结束季度核对缺报，财务指标取最新可用季度 · 营收同比下降 ≥ 20%、净利润为负、资产负债率 ≥ 80% · 普通事项提前 30 天，投资条款按各自提醒日</p>'+salesPanel()+intakeDesk.register()+panel('<div class="bar iv"><div class="pills">'+choices+'</div></div><p>预警用于筛查，请核对底稿后处理。外部数据按统一社会信用代码匹配，未经人工确认。</p>'+(team?.user.role==="管理员"&&team.services.watch?btn("同步授权风险源","watchSync"):"")+table(["项目","信号","依据","时间","级别","跟进"],records.map(x=>{
    const follow=actions.find(t=>t.signal===x.id&&t.target===x.owner);
    const source=btn(x.name,"cloudGo",JSON.stringify(["直投项目管理",x.owner,x.section,x.tab,"post"]),"link");
    return [source,esc(x.type),esc(x.body)+(x.url&&/^https:\/\//.test(x.url)?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">来源</a>':""),esc(x.date),esc(x.level),x.clause?btn("查看条款","cl-detail",x.clause,"link"):follow?btn((follow.closed?"已销号":follow.remedy?.status||"整改中")+" · "+follow.assignee,"inbox-resolve",follow.id,"link"):writable()?btn("交办","watchAssign",x.id,"link"):"—"];

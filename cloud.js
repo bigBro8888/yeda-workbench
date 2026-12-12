@@ -55,7 +55,11 @@ const cloud = (() => {
   anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="投后管理" class="'+(inPost?"on":"")+'"><i>'+icon(7)+'</i>投后管理</button>');
   if(!scopedReader())anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="募资管理" class="'+(page==="募资管理"?"on":"")+'"><i>'+icon(2)+'</i>募资管理</button>');
   investor.pages.slice(1).forEach((n,i)=>anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="'+n+'" class="'+(page===n?"on":"")+'"><i>'+icon([6,5][i])+'</i>'+n+'</button>'));
-  if(inPost)$('#menu [data-v="直投项目管理"]')?.classList.remove("on");
+  if(inPost){
+   $('#menu [data-v="直投项目管理"]')?.classList.remove("on");
+   $('#menu [data-v="项目管理"]')?.classList.remove("cy-parent");
+  }
+  if(page==="下级基金")$('#menu [data-v="数据穿透"]').classList.add("on");
   personal.shell();
   const homeTab=$('#tabs [data-v="首页"]');if(homeTab)homeTab.textContent="工作台";
  }
@@ -97,19 +101,45 @@ const cloud = (() => {
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
    ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+personal.home()+committeeDesk.home()+mix();
  }
- function aftercare(){
-  if(group==="组合风险")return intakeDesk.portfolio();
-  if(group==="风险监测")return riskMonitor.screen();
-  if(group==="报送任务")return intakeDesk.screen();
-  if(group==="收集中心")return recordView.collection();
+ const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
+ function postData(){
   const all=db[project].filter(r=>inPostInvestment(r.项目状态));
   const live=all.filter(r=>r.项目状态!=="全部退出");
   const notes=(r,k)=>db.notes[r.id]?.[k]||[];
-  const open=(r,label,g,k)=>jump(label,project,r.id,g,k,"post");
-  const sections=["在管项目","收集中心","报送任务","风险监测","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
   const section=sections.includes(group)?group:sections[0];
+  return {all,live,notes,section};
+ }
+ function switchPost(){
+  const {section,all,live,notes}=postData();
+  for(const button of document.querySelectorAll(".post-tabs button")){
+   button.setAttribute("aria-pressed",String(button.dataset.v===section));
+  }
+  const body=$(".post-content");
+  body.setAttribute("aria-label",section);
+  body.innerHTML=aftercareBody(section,all,live,notes);
+ }
+ function aftercare(){
+  const {section,all,live,notes}=postData();
+  const tabs=sections.map(k=>'<button type="button" data-a="postSection" data-v="'+k+'" aria-pressed="'+(section===k)+'">'+k+'</button>').join("");
+  const metric=(label,value,hint,k,i)=>[label,value,hint,"postSection",k,i];
+  const stats=metrics([
+   metric("在管项目",live.length,"个项目","在管项目",3),
+   metric("累计出资",fmt(total(live,"累计出资金额")),"万元 · 在管项目","在管项目",1),
+   metric("重大风险事项",live.reduce((s,r)=>s+notes(r,"重大风险事项").length,0),"条记录","重大风险事项",8),
+   metric("已退出",all.length-live.length,"个项目","已退出",5)
+  ]);
+  const heading='<div class="cy-intro"><div><h1>投后管理</h1><span>在管范围包括项目出资、部分退出阶段的直投项目</span></div>'+btn("财报收集进度","cyReports","","primary")+'</div>';
+  const content=aftercareBody(section,all,live,notes);
+  return heading+stats+'<section class="panel post-panel"><div class="post-tabs" role="group" aria-label="投后管理栏目">'+tabs+'</div>'+
+   '<div class="post-content" role="region" aria-label="'+section+'">'+content+'</div></section>';
+ }
+ function aftercareBody(section,all,live,notes){
+  if(section==="组合风险")return intakeDesk.portfolio();
+  if(section==="风险监测")return riskMonitor.screen();
+  if(section==="报送任务")return intakeDesk.screen();
+  if(section==="收集中心")return recordView.collection();
+  const open=(r,label,g,k)=>jump(label,project,r.id,g,k,"post");
   const rows=section==="已退出"?all.filter(r=>r.项目状态==="全部退出"):live;
-  const tabs=sections.map(k=>btn(k,"cloudGo",JSON.stringify(["投后管理","",k]),section===k?"active":"")).join("");
   const cards=rows.map(r=>{
    const ledger=notes(r,"财务情况").slice().sort((a,b)=>String(b.填写时间).localeCompare(String(a.填写时间)));
    return '<section class="cy-company"><div class="cy-head"><h2>'+open(r,name(r),"企业概况","")+'</h2><small>'+esc(r.项目状态)+'</small></div>'+
@@ -128,10 +158,7 @@ const cloud = (() => {
     return (entries.length?entries:[{}]).map(n=>[esc(name(r)),...fields.map(f=>esc(first(n[f]))),open(r,entries.length?"查看明细":"打开档案",g,k)+(k==="重大风险事项"?(intakeDesk.riskAction(r.id,n)||esc(n.状态||"")):"")]);
    }));
   }
-  const metric=(label,value,hint,k,i)=>[label,value,hint,"cloudGo",JSON.stringify(["投后管理","",k]),i];
-  return '<div class="cy-intro"><div><h1>投后管理</h1><span>在管范围包括项目出资、部分退出阶段的直投项目</span></div><div>'+jump("按基金查看风险","投后管理","","组合风险")+btn("财报收集进度","cyReports","","primary")+'</div></div>'+
-   metrics([metric("在管项目",live.length,"个项目","在管项目",3),metric("累计出资",fmt(total(live,"累计出资金额")),"万元 · 在管项目","在管项目",1),metric("重大风险事项",live.reduce((s,r)=>s+notes(r,"重大风险事项").length,0),"条记录","重大风险事项",8),metric("已退出",all.length-live.length,"个项目","已退出",5)])+
-   panel('<div class="pills">'+tabs+'</div>'+content);
+  return content;
  }
  function board(rows){
   const stages=[...new Set([...flowOrder(),...rows.map(r=>r.项目状态||"未填写")])];
@@ -195,7 +222,7 @@ const cloud = (() => {
    }
    case "cyFind":popup("全局搜索",'<input autocomplete="off" id="cy-query" placeholder="基金、企业、合同、人员、文档或报告"><div id="cy-results"></div>');find();$("#cy-query").focus();break;
    case "cyBoard":projectView="阶段看板";post=false;navigate(project);break;
-   case "cloudGo":post=false;navigate(...JSON.parse(v));break;
+   case "cloudGo":navigate(...JSON.parse(v));break;
    case "cySlice":{
     const [k,field,label]=JSON.parse(v);
     popup(label+" · "+field,table(["名称","类别","负责人"],(k===project?[project]:kinds.slice(0,2)).flatMap(n=>db[n].filter(r=>(r[field]||"未填写")===label).map(r=>[jump(name(r),n,r.id),n,esc(first(r.基金经理,r.项目经理))]))));break;
@@ -217,5 +244,5 @@ const cloud = (() => {
   if(a.startsWith("cy")||a==="cloudGo"){e.stopImmediatePropagation();handle(a,v)}
  },true);
  window.addEventListener("hashchange",()=>dialog.close());
- return {aftercare,views,shell,home,board,summary,mix};
+ return {aftercare,switchPost,views,shell,home,board,summary,mix};
 })();

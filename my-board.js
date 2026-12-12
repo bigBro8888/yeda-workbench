@@ -107,7 +107,7 @@ const myBoard=(()=>{
  }
  function screen(scope,root,tabs,select){
   const list=read();
-  return '<div class="cy-intro"><div><h1>我的看板</h1><span>'+(root?"仅统计所选基金本身和穿透关联的项目档案，项目金额为全档金额":"按档案加总，未抵销内部投资")+(synced()?' · 账号私有，保存后可跨设备读取':' · 布局仅保存在当前浏览器')+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div><div>'+button("恢复示例","reset")+button("添加图表","edit",list.length,"primary")+'</div></div>'+toolbar())+'<div class="mb-grid">'+list.map((c,i)=>tile(c,i,scope,list.length)).join("")+'</div>'+(list.length?"":panel("点击添加图表，选择要分析的基金或项目。"));
+  return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>'+(root?"仅统计所选基金本身和穿透关联的项目档案，项目金额为全档金额":"按档案加总，未抵销内部投资")+(synced()?' · 账号私有，保存后可跨设备读取':' · 布局仅保存在当前浏览器')+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div><div>'+button("恢复示例","reset")+button("添加图表","edit",list.length,"primary")+'</div></div>'+toolbar())+'<div class="mb-grid">'+list.map((c,i)=>tile(c,i,scope,list.length)).join("")+'</div>'+(list.length?"":panel("点击添加图表，选择要分析的基金或项目。"));
  }
  function edit(c,i){
   const field=(label,k,items)=>'<label>'+label+'<select id="mb-'+k+'">'+items.map(x=>'<option value="'+esc(x)+'" '+(x===c[k]?"selected":"")+'>'+esc(customFields.label(x))+'</option>').join("")+'</select></label>';

@@ -13,9 +13,8 @@ const intakeDesk=(()=>{
    return [esc(t.period),esc(t.kind),esc(t.name),esc(t.manager),esc(t.due),'<span class="rv-tag '+(late(t)?"pending":"")+'">'+esc(t.status)+(late(t)?" · 逾期":"")+'</span>',esc(t.reminded||"—"),esc(intakeCore.alertFor(t,day())||"—"),actions];
   });
   const done=all.filter(t=>["整改中","已完成"].includes(t.status)).length;
-  return '<div class="cy-intro"><div><h1>季度报送</h1><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+jumpBack()+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
+  return '<div class="cy-intro"><div><h2>季度报送</h2><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
  }
- function jumpBack(){return btn("收集中心","cloudGo",JSON.stringify(["投后管理","","收集中心"]))}
  const plans=()=>db.settings.intakePlans||[];
  function planList(){
   const items=plans();
@@ -136,7 +135,7 @@ const intakeDesk=(()=>{
   const go=(label,...dest)=>btn(label,"cloudGo",JSON.stringify(dest),"link");
   const options=kinds.flatMap(k=>db[k].map(f=>'<option value="'+esc(f.id)+'"'+(f===root?' selected':'')+'>'+esc(k+' · '+f.基金名称)+'</option>'));
   const selector='<label>查看基金 <select id="risk-fund"><option value="">请选择基金</option>'+options.join("")+(limited?"":'<option value="sample"'+(sample?' selected':'')+'>独立示例 · 多层投资</option>')+'</select></label>';
-  const heading='<div class="cy-intro"><div><h1>组合投后风险</h1><span>'+esc(root?(sample?"多层投资示例 · ":"")+root.基金名称:"当前在投项目")+'</span></div>'+selector+'</div>';
+  const heading='<div class="cy-intro"><div><h2>组合投后风险</h2><span>'+esc(root?(sample?"多层投资示例 · ":"")+root.基金名称:"当前在投项目")+'</span></div>'+selector+'</div>';
   if(!root)return heading+panel(rid?"当前可见基金中找不到该档案。":"选择基金以查看它直接和间接持有的项目。");
 
   const {companies,issues}=investor.trace(data,root);

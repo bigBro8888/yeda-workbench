@@ -390,5 +390,41 @@ const fundLens=(()=>{
  }
  document.addEventListener("click",e=>{const scale=e.target.closest(".fl [data-map-scale]");if(scale)return update(scale,"投资地图",scale.dataset.mapScale==="world");const el=e.target.closest(".fl [data-lens]");if(el)update(el,el.dataset.lens)});
  document.addEventListener("change",e=>{if(e.target.matches(".fl [data-child-period]"))return update(e.target,"子基金报送");if(e.target.closest(".fl-all")){if(e.target.matches("input[type=date]"))groupUpdate(e.target.closest(".fl-all"),group||"企业反查");return}if(e.target.matches(".fl input[type=date]"))update(e.target,e.target.closest(".fl").querySelector('[aria-pressed="true"]').dataset.lens)});
- return {overlap,overlapView,childData,view,position,groups,modes,groupView,reverse,operating};
+ function capture(container){
+  const box=container.querySelector(".fl");
+  if(!box)return null;
+  const mode=box.querySelector('[data-lens][aria-pressed=true]')?.dataset.lens;
+  const value=selector=>box.querySelector(selector)?.value||"";
+  return {mode,cut:value("input[type=date]"),world:!!box.querySelector('[data-map-scale="fit"]'),
+   start:value("[data-from],[data-child-period]"),query:value("[data-find],.fp input[type=search]"),
+   filters:[...box.querySelectorAll("[data-business]")].map(el=>el.value),
+   collapsed:[...box.querySelectorAll('[data-fp="branch"]')].map(el=>(el.dataset.original||el.getAttribute("aria-expanded"))==="false"),
+   expanded:[...box.querySelectorAll("details")].map(el=>el.open)};
+ }
+ function restore(container,state){
+  let box=container.querySelector(".fl");
+  if(!box)return;
+  if(state.mode){
+   const demo=box.dataset.demo==="1",data=demo?investor.example():db;
+   const root=[...data.自管基金,...data.参股基金].find(f=>f.id===box.dataset.fund);
+   if(!root)return;
+   const {cut,mode,world,start}=state;
+   if(page!=="数据穿透"){
+    box.outerHTML=view(data,root,demo,box.dataset.small==="1",mode,cut,world,start);
+    box=container.querySelector(".fl");
+    if(mode==="投资地图")portfolioMap.paint();
+   }
+   if(mode==="企业经营"&&state.filters.length){
+    box.querySelector(".fl-body").innerHTML=business(data,investor.trace(data,root,cut).companies,cut,demo,...state.filters);
+   }
+  }
+  box.querySelectorAll('[data-fp="branch"]').forEach((el,i)=>{if(state.collapsed[i])fold(el,false)});
+  box.querySelectorAll("details").forEach((el,i)=>{if(state.expanded[i])el.open=true});
+  const input=box.querySelector("[data-find],.fp input[type=search]");
+  if(input&&state.query){
+   input.value=state.query;
+   input.dispatchEvent(new Event("input",{bubbles:true}));
+  }
+ }
+ return {overlap,overlapView,childData,view,position,groups,modes,groupView,reverse,operating,capture,restore};
 })();

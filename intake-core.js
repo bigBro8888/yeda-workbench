@@ -176,6 +176,21 @@ const intakeCore=(()=>{
  function riskCases(db){
   return [...manualCases(db),...(db.settings.intake||[]).filter(t=>t.risk),...(db.settings.collaboration||[]).filter(t=>t.signal)];
  }
+ function riskDetails(db,today,targets){
+  const projects=new Map(db.直投项目管理.map(p=>[p.id,p]));
+  return riskCases(db).filter(t=>!targets||(targets.has(t.target)&&(!t.kind||["企业","直投项目管理"].includes(t.kind)))).map(t=>{
+   const risk=t.manual||(t.risk&&db.notes[t.target]?.重大风险事项?.find(n=>n.id===t.risk));
+   const approval=t.manual&&db.notes.daily?.find(j=>j.objectId===t.target&&j.entryId===t.risk&&j.sub==="重大风险事项"&&j.stage==="审批通过");
+   const flow=t.remedy||{};
+   const status=flow.status||(t.closed||t.status==="已完成"?"已销号":t.signal?"整改中":"待分派");
+   const due=flow.due||(t.signal?t.due:"")||"";
+   const source=t.manual?["手工登记",risk.发生日期]:t.risk?["财报",t.period]:["预警",t.date];
+   return {id:t.id,target:t.target,risk:t.risk,name:t.name||projects.get(t.target)?.项目名称||"原项目",
+    text:risk?.风险内容||t.text||t.period||"请核对原始档案",level:risk?.风险级别,source:source.filter(Boolean).join(" · "),
+    status,due,late:!!due&&due<today&&status!=="已销号",owner:flow.owner||t.assignee||"",events:flow.events||[],
+    salesTask:t.sales?t:null,approval,manual:!!t.manual,prior:t.result||risk?.整改结果};
+  });
+ }
  const flowTypes=["投资付款","退出回款","现金分红"];
  function projectFlows(db,t,rows,today){
   check(t.kind==="子基金"&&!t.exchange&&db.自管基金.some(f=>f.id===t.target),"仅自管基金可报送本机构流水");
@@ -455,6 +470,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

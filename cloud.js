@@ -98,6 +98,7 @@ const cloud = (() => {
    ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+personal.home()+committeeDesk.home()+mix();
  }
  function aftercare(){
+  if(group==="组合风险")return intakeDesk.portfolio();
   if(group==="风险监测")return riskMonitor.screen();
   if(group==="报送任务")return intakeDesk.screen();
   if(group==="收集中心")return recordView.collection();
@@ -128,7 +129,7 @@ const cloud = (() => {
    }));
   }
   const metric=(label,value,hint,k,i)=>[label,value,hint,"cloudGo",JSON.stringify(["投后管理","",k]),i];
-  return '<div class="cy-intro"><div><h1>投后管理</h1><span>在管范围包括项目出资、部分退出阶段的直投项目</span></div>'+btn("财报收集进度","cyReports","","primary")+'</div>'+
+  return '<div class="cy-intro"><div><h1>投后管理</h1><span>在管范围包括项目出资、部分退出阶段的直投项目</span></div><div>'+jump("按基金查看风险","投后管理","","组合风险")+btn("财报收集进度","cyReports","","primary")+'</div></div>'+
    metrics([metric("在管项目",live.length,"个项目","在管项目",3),metric("累计出资",fmt(total(live,"累计出资金额")),"万元 · 在管项目","在管项目",1),metric("重大风险事项",live.reduce((s,r)=>s+notes(r,"重大风险事项").length,0),"条记录","重大风险事项",8),metric("已退出",all.length-live.length,"个项目","已退出",5)])+
    panel('<div class="pills">'+tabs+'</div>'+content);
  }

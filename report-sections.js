@@ -52,7 +52,7 @@ const reportSections=(()=>{
     note="按当前档案中的未关闭重大风险统计，不受财报期间限制。";
    }else{
     const ids=new Set(projects.map(p=>p.id));
-    rows=grouped(intakeCore.riskCases(d).filter(t=>ids.has(t.target)).map(t=>[t.remedy?.status||(t.closed||t.status==="已完成"?"已销号":t.signal?"整改中":"待分派"),1]));
+    rows=grouped(intakeCore.riskDetails(d,day(),ids).map(t=>[t.status,1]));
     note="按当前项目整改台账统计，含已销号事项，不受财报期间限制。";
    }
    unit="项";

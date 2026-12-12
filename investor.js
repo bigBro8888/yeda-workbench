@@ -16,7 +16,7 @@ const investor=(()=>{
   const matches=pool(d,k).filter(x=>n.关联档案?x.id===n.关联档案:n[nameKey(k)]&&(x[nameKey(k)]===n[nameKey(k)]||(k===child&&x.基金简称===n.基金名称)));
   return matches.length===1?matches[0]:null;
  }
- function example(){
+ function example(withRisks=false){
   const d=seed(),[a,b]=d.自管基金,c=d.参股基金[2],p=d[project][0];
   const link=(r,k,t,percent,amount)=>{
    const list=((d.notes[r.id]??={})[k]??=[]);
@@ -27,6 +27,12 @@ const investor=(()=>{
   const snapshot=(f,date,fair,received)=>((d.notes[f.id].项目持仓估值??=[]).push({id:f.id+"-"+p.id+"-"+date,关联档案:p.id,项目名称:p.项目名称,估值基准日:date,"未退出部分公允价值（万元）":fair,"累计回收金额（万元）":received,估值依据:"模拟估值底稿 "+date}));
   snapshot(a,"2026-06-30",62,3);snapshot(a,"2026-09-30",55,5);
   snapshot(c,"2026-06-30",160,0);snapshot(c,"2026-09-30",180,5);
+  if(withRisks){
+   const risk={id:"demo-margin",任务编号:"demo-quarterly-risk",发生日期:"2026-09-18",风险级别:"中",风险内容:"原材料成本上升，需核对毛利率变化及主要订单报价。",状态:"整改待复核"};
+   (d.notes[p.id].重大风险事项??=[]).push(risk);
+   d.settings.intake=[{id:risk.任务编号,target:p.id,risk:risk.id,period:"2026Q3",status:"整改中",remedy:{owner:"投资经理甲",due:"2026-11-30",status:"待复核",events:[{date:"2026-11-26",actor:"投资经理甲",reason:"已补交主要订单报价及毛利率变动表，申请复核。"}]}}];
+   d.settings.collaboration=[{id:"demo-warning",target:p.id,signal:"demo-contract",text:"补齐投后协议履约材料",date:"2026-10-08",closed:"2026-10-16",assignee:"投资经理乙",due:"2026-10-20",remedy:{status:"已销号",events:[{date:"2026-10-16",actor:"风控专员",reason:"已核对协议原件及履约证明。"}]}}];
+  }
   return d;
  }
  const today=()=>new Date().toLocaleDateString("sv-SE");
@@ -253,7 +259,7 @@ const investor=(()=>{
  const opts=["基金投资报告","LP 运营报告","投后风险报告",quarterly.title,...reportLibrary.titles];
  const heading=t=>'<h2>'+esc(t)+'</h2>';
  function screen(exporting=false){
-  const sample=rid==="sample",d=sample?example():db,root=funds(d).find(f=>f.id===rid)||funds(d)[0];
+  const sample=rid==="sample",d=sample?example(page==="投资报告"&&group==="投后风险报告"):db,root=funds(d).find(f=>f.id===rid)||funds(d)[0];
   if(sample&&page==="投资报告"&&group!==quarterly.title&&group){
    const p=d[project][0],n=d.notes[root.id];
    if(group==="母基金穿透报告"){
@@ -268,12 +274,6 @@ const investor=(()=>{
      intakeCore.apply(d,{action:"submit",id,flows:period==="2026Q3"?movements:undefined,values:{"期末净资产（万元）":nav}},actor,date,"submit"+id);
      intakeCore.apply(d,{action:"approve",id},{name:"复核",role:"审批人"},date,"approve"+id);
     }
-   }
-   if(group==="投后风险报告"){
-    const risk={id:"demo-margin",发生日期:"2026-09-18",风险级别:"中",风险内容:"原材料成本上升，需核对毛利率变化及主要订单报价。",状态:"整改待复核"};
-    (d.notes[p.id].重大风险事项??=[]).push(risk);
-    d.settings.intake=[{target:p.id,risk:risk.id,status:"整改中",remedy:{owner:"投资经理甲",due:"2026-11-30",status:"待复核",events:[{date:"2026-11-26",actor:"投资经理甲",reason:"已补交主要订单报价及毛利率变动表，申请复核。"}]}}];
-    d.settings.collaboration=[{target:p.id,signal:"demo-contract",text:"补齐投后协议履约材料",closed:"2026-10-16",assignee:"投资经理乙",due:"2026-10-20",remedy:{status:"已销号",events:[{date:"2026-10-16",actor:"风控专员",reason:"已核对协议原件及履约证明。"}]}}];
    }
    if(["投资决策报告","项目退出分析报告","基金投资报告","投后风险报告"].includes(group)){
     for(const [年度,期间,sales,profit] of [["2025","四季度",1250,126],["2026","一季度",310,26],["2026","二季度",620,61],["2026","三季度",1080,74]]){
@@ -311,7 +311,9 @@ const investor=(()=>{
   const {rows,companies,issues}=trace(d,root,cut);
   const children=rows.filter(x=>x.k===child),direct=children.filter(x=>x.depth===1);
   const projects=[...new Set(companies.flatMap(c=>[...c.projects]))];
-  const header=top+panel('<div class="bar">'+heading(root.基金名称)+(sample?'<strong>独立演示数据 · 不写入业务库</strong>':link(root,"基金档案"))+'</div><div class="pills">'+pages.map(n=>btn(n,"cloudGo",JSON.stringify([n,key]),page===n?"active":"")).join("")+'</div><div class="cy-summary">'+[["直接下级基金",direct.length],["下级基金档案",new Set(children.filter(x=>!x.warning).map(x=>x.t)).size],["底层企业",companies.length],["待核对",issues.length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div>'+(sample?(cut?"当前按 "+esc(cut)+" 回溯示例持仓。":"示例包含两级子基金和同一企业的两条投资路径。"):'<div class="cy-actions">'+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample")+'</div>'));
+  const relatedPages=pages.map(n=>btn(n,"cloudGo",JSON.stringify([n,key]),page===n?"active":"")).join("");
+  const riskLink=page==="数据穿透"||page==="投资报告"&&group==="投后风险报告"?go("当前组合投后风险","投后管理",key,"组合风险"):"";
+  const header=top+panel('<div class="bar">'+heading(root.基金名称)+(sample?'<strong>独立演示数据 · 不写入业务库</strong>':link(root,"基金档案"))+'</div><div class="pills">'+relatedPages+riskLink+'</div><div class="cy-summary">'+[["直接下级基金",direct.length],["下级基金档案",new Set(children.filter(x=>!x.warning).map(x=>x.t)).size],["底层企业",companies.length],["待核对",issues.length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div>'+(sample?(cut?"当前按 "+esc(cut)+" 回溯示例持仓。":"示例包含两级子基金和同一企业的两条投资路径。"):'<div class="cy-actions">'+source(root,child,"维护下级基金")+source(root,holding,"维护已投项目")+go("查看多层示例",page,"sample")+'</div>'));
   const check=issues.length?'<details open class="iv-check"><summary>待核对事项 · '+issues.length+'</summary>'+issues.map(x=>'<p>'+esc(x)+'</p>').join("")+'</details>':"";
   const explanation='<p class="muted">比例沿路径逐层相乘，同一企业的不同路径相加。优先采用登记权益比例，缺失时仅对基金按我方实缴 ÷ 基金实缴估算。企业按统一社会信用代码归并，缺失时按项目编号区分。未关联或重复的路径不计入合计。结果仅供核对。</p>';
   const detail=table(["投资路径","本层比例","依据","穿透比例","本层实缴 / 已投","来源"],rows.map(x=>[esc(x.names.join(" → ")),pct(x.part),esc(x.warning||(x.part===null?"缺失":x.basis)),pct(x.total)+(x.approx&&x.total!==null?"（估算）":""),fmt(x.n[x.k===child?paid:cost]),source(x.r,x.k,"查看底稿")]));
@@ -338,14 +340,11 @@ const investor=(()=>{
   if(exporting&&[opts[0],opts[2]].includes(type)&&sub&&!period)return "";
   const financial=projects.flatMap(p=>entries(d,p,"财务情况").filter(n=>!period||n.报表期间===period).map(n=>[link(p),esc(n.报表期间),esc(n.币种),fmt(n.本年累计营业收入),fmt(n.本年累计净利润),fmt(n.总资产),fmt(n.总负债)]));
   const related=new Map(projects.map(p=>[p.id,p]));
-  const cases=intakeCore.riskCases(d)
-   .filter(t=>related.has(t.target)).map(t=>{
-    const flow=t.remedy,latest=flow?.events?.at(-1),due=flow?.due||(t.signal?t.due:"");
-    const status=flow?.status||(t.closed||t.status==="已完成"?"已销号":t.signal?"整改中":"待分派");
-    const text=t.signal?t.text:entries(d,related.get(t.target),"重大风险事项").find(x=>x.id===t.risk)?.风险内容||t.period;
-    return [link(related.get(t.target)),esc(text),esc(flow?.owner||t.assignee||"待分派"),esc(due||"—"),
-     esc(status+(status!=="已销号"&&due&&due<day()?" · 逾期":"")),esc(latest?[latest.date,latest.actor,latest.reason].join(" · "):t.result||"—")];
-   });
+  const cases=intakeCore.riskDetails(d,day(),related).map(x=>{
+   const latest=x.events.at(-1);
+   return [link(related.get(x.target)),esc(x.text),esc(x.owner||"待分派"),esc(x.due||"—"),
+    esc(x.status+(x.late?" · 逾期":"")),esc(latest?[latest.date,latest.actor,latest.reason].join(" · "):x.prior||"—")];
+  });
   const risk=projects.flatMap(p=>entries(d,p,"重大风险事项").map(n=>[link(p),esc(n.发生日期),esc(n.风险级别),esc(n.风险内容),esc(intakeCore.riskState(n))]));
   const lp=entries(d,root,"认缴/实缴信息");
   const lpIndex=detailMode?lp.findIndex(n=>n.id&&"lp-"+n.id===detailMode):lp.length===1?0:-1;

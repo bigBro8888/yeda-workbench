@@ -24,7 +24,7 @@ const recordView=(()=>{
  function header(r,tree){
   const f=fund(),isPost=!f&&projectDetailMode()==="post";
   const back=context()?link("‹ 返回收集中心","投后管理",context().year,"收集中心",context().term,context().mode):isPost?btn("‹ 投后管理","nav","投后管理","link"):"";
-  const shortcut=f?(page==="自管基金"&&!scopedReader()?link("募资管理","募资管理",rid):"")+link("数据穿透","数据穿透",rid)+link("投资报告","投资报告",rid):committeeDesk.jump(r,"投委会")+link(isPost?"投前档案":"投后档案",page,rid,isPost?"项目概况":"企业概况","",isPost?"pre":"post");
+  const shortcut=f?(page==="自管基金"&&!scopedReader()?link("募资管理","募资管理",rid):"")+link("组合投后风险","投后管理",rid,"组合风险")+link("数据穿透","数据穿透",rid)+link("投资报告","投资报告",rid):committeeDesk.jump(r,"投委会")+link(isPost?"投前档案":"投后档案",page,rid,isPost?"项目概况":"企业概况","",isPost?"pre":"post");
   const title=f?r.基金名称:r.项目名称;
   const tabs=Object.keys(tree).map(k=>btn(k,"detailGroup",k,k===group?"active":"")).join("");
   return '<div class="rv-header"><div class="rv-top"><div class="rv-id">'+esc((r.基金简称||r.企业简称||title||"档").slice(0,2))+'</div><div class="rv-title"><h1>'+show(title)+'</h1><div><span class="rv-tag">'+show(f?r.基金状态:r.项目状态)+'</span>'+show(f?r.基金经理:r.项目经理)+'　·　'+show(r.管理平台)+'</div></div><div class="rv-tools">'+back+personal.tools()+shortcut+btn("业务动态","cyHistory","","link")+btn("编辑","edit",r.id)+btn("返回列表","nav",page)+'</div></div><div class="rv-tabs">'+tabs+'</div></div>';

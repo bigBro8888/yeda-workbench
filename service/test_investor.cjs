@@ -145,8 +145,8 @@ assert.ok(run().issues.some(t=>t.includes("档案缺失")));
 console.log("Investment paths and link checks passed");
 
 const workspace=fs.readFileSync("workspace.js","utf8");
-const runtime={cashAudit:require("../cash-audit.js"),location:{hash:""},window:{addEventListener(){}},assert,document:{addEventListener(){}},crypto:require("node:crypto").webcrypto,team:null,localStorage:{getItem:()=>null},upgradeNotes(){},actor:()=>"测试"};
-const source=["catalog.js","custom-fields.js","clauses.js","intake-core.js","returns.js","report-studio.js","report-charts.js","quarterly.js","report-sections.js","report-library.js","policy.js","investor.js","portfolio-map.js","fund-lens.js","command-center.js","risk-monitor.js","portfolio-insights.js","record-grid.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n")+"\n"+workspace.split('window.addEventListener("hashchange"')[0];
+const runtime={cashAudit:require("../cash-audit.js"),location:{hash:""},window:{addEventListener(){}},assert,document:{addEventListener(){}},crypto:require("node:crypto").webcrypto,team:null,scopedReader:()=>false,writable:()=>true,localStorage:{getItem:()=>null},upgradeNotes(){},actor:()=>"测试"};
+const source=["catalog.js","custom-fields.js","clauses.js","intake-core.js","intake-ui.js","returns.js","report-studio.js","report-charts.js","quarterly.js","report-sections.js","report-library.js","policy.js","investor.js","portfolio-map.js","fund-lens.js","command-center.js","risk-monitor.js","portfolio-insights.js","record-grid.js"].map(f=>fs.readFileSync(f,"utf8")).join("\n")+"\n"+workspace.split('window.addEventListener("hashchange"')[0];
 vm.runInNewContext(source+String.raw`
 page="自管基金";rid=db.自管基金[0].id;sub="已投子基金信息";formState={mode:"note",id:""};
 assert.ok(card(record()).includes("海川科创基金")&&card(record()).includes("澄川智造股权投资项目"));
@@ -173,6 +173,31 @@ page="投资报告";rid=db.自管基金[0].id;sub="";group="投后风险报告";
  const paper=investor.screen(true);
  assert.ok(paper.includes("风险测试P0")&&paper.includes("待复核 · 逾期")&&paper.includes("已提交整改依据")&&!paper.includes("风险测试outside"));
  db.settings.collaboration=prior;
+}
+{
+ const saved=db;db=investor.example(true);
+ const root=db.自管基金[0],p=db.直投项目管理[0],outside=db.直投项目管理[1];
+ const warning=db.settings.collaboration[0];
+ db.settings.collaboration.push({...warning,target:outside.id,text:"未投资企业事项"},{...warning,kind:"自管基金",text:"其他类别同号事项"});
+ db.notes[p.id].重大风险事项.push({id:"approved",风险内容:"需要分派的事项",状态:"审批通过"});
+ db.notes[root.id].已投项目信息.push({关联档案:outside.id,生效日期:"2019-01-01",失效日期:"2020-01-01"});
+ db.settings.intake[0].remedy.due="2020-11-30";
+ page="投后管理";rid=root.id;group="组合风险";sub="";
+ const view=()=>intakeDesk.portfolio();
+ let html=view();
+ assert.match(html,/全部事项 4/);assert.match(html,/持有路径 · 2/);
+ assert.equal(html.split("原材料成本上升").length-1,1);
+ assert.match(html,/需要分派的事项/);assert.match(html,/季度收入低于预算/);
+ assert.doesNotMatch(html,/未投资企业事项|其他类别同号事项/);
+ sub="已逾期";html=view();assert.match(html,/原材料成本上升/);assert.doesNotMatch(html,/补齐投后协议|需要分派的事项/);
+ sub="已销号";html=view();assert.match(html,/补齐投后协议/);assert.doesNotMatch(html,/原材料成本上升/);
+ sub="仅登记";html=view();assert.match(html,/季度收入低于预算/);assert.doesNotMatch(html,/需要分派的事项/);
+ rid=db.自管基金[3].id;assert.doesNotMatch(view(),/原材料成本上升|补齐投后协议/);
+ rid="unknown";assert.match(view(),/找不到该档案/);
+ rid="sample";sub="";html=view();assert.match(html,/已核对协议原件/);assert.doesNotMatch(html,/data-a="inbox-resolve"/);
+ rid=root.id;globalThis.scopedReader=()=>true;html=view();
+ assert.match(html,/授权风险记录/);assert.doesNotMatch(html,/inbox-resolve|投资经理甲|模拟处置|未销号整改|补齐投后协议/);
+ globalThis.scopedReader=()=>false;db=saved;
 }
 page="投资报告";rid="sample";sub="";
 group="基金经营季报";sub="2026Q3";

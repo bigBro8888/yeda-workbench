@@ -119,17 +119,72 @@ const intakeDesk=(()=>{
   $("#modal").close();render();notice("任务已更新");
  }
  function riskAction(target,row){
+  if(scopedReader())return "";
   const manual=intakeCore.approvedRisk(row);
   if(!manual&&!row.任务编号)return "";
   return button((manual?intakeCore.riskState(row):row.状态||"查看")+" · 处置","resolve",manual?intakeCore.manualId(target,row):row.任务编号);
  }
  function cases(){
-  return intakeCore.riskCases(db).map(t=>{
-   const risk=t.risk&&db.notes[t.target]?.重大风险事项?.find(x=>x.id===t.risk);
-   const approval=t.manual&&db.notes.daily?.find(j=>j.objectId===t.target&&j.entryId===t.risk&&j.sub==="重大风险事项"&&j.stage==="审批通过");
-   const flow=t.remedy||{owner:t.assignee||"",due:t.signal?t.due:"",events:[],status:t.closed||t.status==="已完成"?"已销号":t.signal?"整改中":"待分派"};
-   return {...flow,salesTask:t.sales?t:null,approval,manual:!!t.manual,id:t.id,name:t.name||db.直投项目管理.find(p=>p.id===t.target)?.项目名称||"原项目",text:risk?.风险内容||t.text||"请核对原始档案",source:t.manual?"手工登记 · "+(risk.发生日期||"日期待补"):t.risk?"财报 · "+t.period:"预警 · "+t.date,prior:t.result||risk?.整改结果,late:!!flow.due&&flow.due<day()&&flow.status!=="已销号"};
+  return intakeCore.riskDetails(db,day());
+ }
+ function portfolio(){
+  const limited=scopedReader(),sample=rid==="sample"&&!limited;
+  const data=sample?investor.example(true):db;
+  const kinds=["自管基金","参股基金"];
+  const matches=sample?[data.自管基金[0]]:kinds.flatMap(k=>data[k].filter(f=>f.id===rid));
+  const root=matches.length===1?matches[0]:null;
+  const go=(label,...dest)=>btn(label,"cloudGo",JSON.stringify(dest),"link");
+  const options=kinds.flatMap(k=>db[k].map(f=>'<option value="'+esc(f.id)+'"'+(f===root?' selected':'')+'>'+esc(k+' · '+f.基金名称)+'</option>'));
+  const selector='<label>查看基金 <select id="risk-fund"><option value="">请选择基金</option>'+options.join("")+(limited?"":'<option value="sample"'+(sample?' selected':'')+'>独立示例 · 多层投资</option>')+'</select></label>';
+  const heading='<div class="cy-intro"><div><h1>组合投后风险</h1><span>'+esc(root?(sample?"多层投资示例 · ":"")+root.基金名称:"当前在投项目")+'</span></div>'+selector+'</div>';
+  if(!root)return heading+panel(rid?"当前可见基金中找不到该档案。":"选择基金以查看它直接和间接持有的项目。");
+
+  const {companies,issues}=investor.trace(data,root);
+  const projects=new Map();
+  for(const company of companies){
+   for(const path of company.paths){
+    const p=path.t;
+    if(!projects.has(p.id))projects.set(p.id,{project:p,paths:[]});
+    projects.get(p.id).paths.push(path.names.join(" → "));
+   }
+  }
+  const fundKind=data.自管基金.includes(root)?"自管基金":"参股基金";
+  const actions=go("查看持有路径","数据穿透",rid)+(sample?"":go("返回基金档案",fundKind,rid))+(limited?"":go("投后风险报告","投资报告",rid,"投后风险报告"));
+  const scope=panel('<div class="bar"><strong>'+day()+(limited?' · 授权范围可见 ':' · 当前持仓覆盖 ')+companies.length+' 家底层企业、'+projects.size+' 个项目档案</strong><div>'+actions+'</div></div>'+
+   (projects.size?'<p class="fl-note">同一项目经多条路径持有时，每条风险事项只计一次。</p>':"")+
+   (issues.length?'<details class="fl-warn"><summary>持有路径待核对 · '+issues.length+'</summary>'+issues.map(s=>'<p>'+esc(s)+'</p>').join("")+'</details>':""));
+  if(!projects.size)return heading+scope+panel('<p>当前可见的投资关系尚未关联到在投项目。</p>'+
+   (!sample&&writable()?go("维护已投项目",fundKind,rid,"基金投资情况","已投项目信息")+go("维护下级基金",fundKind,rid,"基金投资情况","已投子基金信息"):""));
+
+  const formal=limited?[]:intakeCore.riskDetails(data,day(),projects);
+  const key=(target,id)=>JSON.stringify([target,id]);
+  const linkedNotes=new Set(formal.filter(x=>x.risk).map(x=>key(x.target,x.risk)));
+  const linkedTasks=new Set(formal.filter(x=>x.id).map(x=>key(x.target,x.id)));
+  const records=[];
+  for(const [target] of projects){
+   for(const note of data.notes[target]?.重大风险事项||[]){
+    if(linkedNotes.has(key(target,note.id))||linkedTasks.has(key(target,note.任务编号)))continue;
+    records.push({target,text:note.风险内容,level:note.风险级别,source:["项目登记",note.发生日期].filter(Boolean).join(" · "),status:note.状态,record:true});
+   }
+  }
+  const all=[...formal,...records];
+  const filters={"全部事项":()=>true,"未销号整改":x=>!x.record&&x.status!=="已销号","已逾期":x=>x.late,"待复核":x=>!x.record&&x.status==="待复核","已销号":x=>!x.record&&x.status==="已销号","仅登记":x=>x.record};
+  const selected=!limited&&Object.hasOwn(filters,sub)?sub:"全部事项";
+  const tabs=limited?"":'<div class="pills">'+Object.entries(filters).map(([title,test])=>btn(title+" "+all.filter(test).length,"cloudGo",JSON.stringify(["投后管理",rid,"组合风险",title]),title===selected?"active":"")).join("")+'</div>';
+  const active=all.filter(filters[selected]).sort((a,b)=>Number(!!b.late)-Number(!!a.late)||(a.due||"9999").localeCompare(b.due||"9999"));
+  const rows=active.map(x=>{
+   const {project,paths}=projects.get(x.target);
+   const name=project.项目名称||project.企业全称||project.id;
+   const source=(sample?esc(name):go(name,"直投项目管理",project.id,"投后管理","重大风险事项","post"))+
+    '<details><summary>持有路径 · '+paths.length+'</summary>'+paths.map(path=>'<p>'+esc(path)+'</p>').join("")+'</details>';
+   const cells=[source,esc(x.text||"—"),esc(x.level||"—"),esc(x.source),esc(x.status||"—")+(x.late?' <span class="rv-tag pending">逾期</span>':"")];
+   if(limited)return cells;
+   const history=sample&&x.events?.length?'<details><summary>处置记录</summary>'+x.events.map(e=>'<p>'+esc([e.date,e.actor,e.reason].filter(Boolean).join(" · "))+'</p>').join("")+'</details>':"";
+   return [...cells,esc(x.owner||"—"),esc(x.due||"—"),!sample&&x.id?button("查看处置","resolve",x.id):history||"—"];
   });
+  const columns=["项目与持有路径","风险事项","级别","来源","当前状态",...(limited?[]:["责任人","整改期限","处置"])];
+  return heading+scope+panel('<div class="bar"><h3>'+(limited?"授权风险记录":"项目风险与整改")+'</h3></div>'+tabs+
+   (rows.length?table(columns,rows):'<p>当前范围没有符合条件的风险事项。</p>'));
  }
  function register(){
   const all=cases(),filter=detailMode||"未销号";
@@ -252,5 +307,8 @@ const intakeDesk=(()=>{
   el.disabled=true;
   try{await action(el.dataset.a.slice(6),el.dataset.v)}catch(err){showFailure(err)}finally{el.disabled=false}
  });
- return {screen,mutation,register,resolve,cases,riskAction};
+ document.addEventListener("change",e=>{
+  if(e.target.id==="risk-fund")navigate("投后管理",e.target.value,"组合风险");
+ });
+ return {screen,mutation,register,resolve,cases,riskAction,portfolio};
 })();

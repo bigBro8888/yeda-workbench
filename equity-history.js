@@ -6,7 +6,7 @@ const equityHistory=(()=>{
   '<span class="eq-key">'+headings[i]+'</span><div class="eq-value">'+cell+'</div>')));
  const pct=v=>v==null||v===""?"待核对":esc(v)+"%";
  const label=(k,n)=>name(k,investor.resolve(db,k,n)||n);
- const what=e=>esc(e.type+(e.round?" · "+e.round+" · "+Number(e.amount)+" 万元":""))+(e.currency?'<small class="eq-fx">'+esc(e.foreignAmount+" 万 "+e.currency+" × "+e.fxRate+" CNY/"+e.currency)+'</small>':"");
+ const what=e=>esc(e.type+(e.released?" · 结转成本 "+Number(e.released)+" 万元":"")+(e.round?" · "+e.round+" · "+Number(e.amount)+" 万元":""))+(e.currency?'<small class="eq-fx">'+esc(e.foreignAmount+" 万 "+e.currency+" × "+e.fxRate+" CNY/"+e.currency)+'</small>':"");
  const delta=e=>{
   const diff=Number(e.after)-Number(e.before);
   return '<span class="eq-delta">'+(diff>0?"+":"")+Number(diff.toFixed(10))+" 个百分点</span>";
@@ -35,7 +35,7 @@ const equityHistory=(()=>{
   const tools='<div class="eq-tools"><label>持仓基准日<input id="eq-cut" aria-label="持仓基准日" type="date" max="'+day()+'" value="'+date+'"></label>'+
     btn("回到今天","eqToday")+btn("按此日穿透","cloudGo",JSON.stringify(["数据穿透",rid,"投资路径",date]),"primary")+'</div>';
   return panel('<div class="bar"><h3>持有权益</h3>'+tools+'</div><p class="eq-hint">按本基金直接持有的比例列示。变更从生效当日起计，追加投资计入已投成本，现金收付单独记账。'+(date===day()?'':'回到今天可登记变更。')+'</p>'+
-   (rows.length?mobileTable(["投资标的","类型","已投 / 实缴（万元）","初始比例","基准日比例","生效日期","最近事项","操作"],rows):
+   (rows.length?mobileTable(["投资标的","类型","在投成本 / 实缴（万元）","初始比例","基准日比例","生效日期","最近事项","操作"],rows):
     '<p>先登记基金的直接投资关系。</p>'+kinds.map(k=>btn(k,"cloudGo",JSON.stringify([page,rid,group,k]))).join("")),"eq-panel")+
    (history.length?panel('<div class="bar"><h3>变更明细 · '+history.length+'</h3><span>截至 '+date+'</span></div>'+
     mobileTable(["生效日期","投资标的","变更类型","权益变化","变动幅度","登记依据","经办人"],history.sort((a,b)=>b.date.localeCompare(a.date)).map(x=>x.cells)),"eq-panel"):"");

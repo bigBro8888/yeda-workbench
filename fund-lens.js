@@ -53,7 +53,7 @@ const fundLens=(()=>{
   const metrics=[["出资主体",new Set(selected.map(s=>s.code)).size],["直接出资基金",new Set(selected.map(s=>s.f)).size],["底层企业",companies.length],["已知归属成本 · 万元",known.length?fmt(known.reduce((n,c)=>n+c.exposure,0)):"—"]];
   const source=table(["组织路径 / 主体编码","出资主体","直接出资基金","集团持有主体","主体持有基金","折算比例","有效期（不含截止日）","登记依据"],selected.map(({f,n,path,code,weight})=>[esc(path)+" · "+esc(code),esc(n.出资主体),demo?esc(name(f)):btn(name(f),"cloudGo",JSON.stringify([d.自管基金.includes(f)?"自管基金":"参股基金",f.id,"投资人管理","集团出资权益"]),"link"),pct(+n["集团持有比例（%）"]/100),pct(+n["基金权益比例（%）"]/100),pct(weight),esc(n.生效日期)+" 至 "+esc(n.失效日期||"长期"),esc(n.登记依据)]));
   return '<div class="fl-head">'+select+'<input data-find type="search" placeholder="搜索企业、主体或基金" aria-label="搜索自有资金路径"></div><div class="fl-kpi">'+metrics.map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join("")+'</div>'+
-   '<p class="fl-note">仅按已登记的直接出资计算。集团持有主体比例 × 主体持有基金比例 × 后续路径比例，逐层折算。归属成本取末层项目已投金额按上级权益分摊，不等同于实际付款。成本完整的企业 '+known.length+' / '+companies.length+' 家。'+(companies.some(c=>c.paths.some(x=>x.approx))?"部分路径含实缴比例估算。":"")+'</p>'+
+   '<p class="fl-note">仅按已登记的直接出资计算。集团持有主体比例 × 主体持有基金比例 × 后续路径比例，逐层折算。归属成本取末层项目剩余在投成本按上级权益分摊，不等同于实际付款。成本完整的企业 '+known.length+' / '+companies.length+' 家。'+(companies.some(c=>c.paths.some(x=>x.approx))?"部分路径含实缴比例估算。":"")+'</p>'+
    warnings(issues)+'<details class="fl-group" '+(selected.length?"":"open")+'><summary>直接出资底稿 · '+selected.length+' 条</summary><p>在自管基金或参股基金的「投资人管理 → 集团出资权益」登记。组织路径用 / 分层，集团持有比例填写各级持股连乘后的比例。请勿把基金间投资重复登记为集团直接出资。</p>'+source+'</details>'+
    companies.sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).map(c=>'<details class="fl-group" data-match="'+esc([...c.projects].flatMap(p=>[p.企业全称,p.项目名称,p.统一社会信用代码]).concat(c.paths.flatMap(x=>[...x.names,x.source.code])).join(" ").toLowerCase())+'"><summary>'+esc(name(c.p))+' · '+c.paths.length+' 条路径 · 集团权益 '+pct(c.total)+' · 归属成本 '+fmt(c.exposure)+' 万元</summary>'+breakdown(c,demo)+'</details>').join("")+'<p data-empty '+(companies.length?"hidden":"")+'>此范围暂无可识别的企业持有路径。</p>';
  }
@@ -308,7 +308,7 @@ const fundLens=(()=>{
   for(const r of rows){
    if(r.k!=="已投项目信息"||!r.t||reported.has(r.r.id)||seen.has(r.n))continue;
    seen.add(r.n);
-   add(r.r,{name:r.t.企业全称||r.t.项目名称,code:r.t.统一社会信用代码,cost:"amount" in r?r.amount:intakeCore.costAt(r.n,end)},"本地台账");
+   add(r.r,{name:r.t.企业全称||r.t.项目名称,code:r.t.统一社会信用代码,cost:"cumulative" in r?r.cumulative:intakeCore.investedAt(r.n,end)},"本地台账");
   }
   const matches=[],possible=[];
   const count=items=>new Set(items.map(i=>i.fund.id)).size;
@@ -482,7 +482,7 @@ const fundLens=(()=>{
   const total=known.reduce((s,c)=>s+c.exposure,0);
   const jump=p=>sample?esc(name(p)):btn(name(p),"cloudGo",JSON.stringify([d.自管基金.includes(p)?"自管基金":d.参股基金.includes(p)?"参股基金":"直投项目管理",p.id]),"link");
   const summary=[["下级基金",new Set(rows.filter(x=>x.k==="已投子基金信息"&&!x.warning).map(x=>x.t.id)).size],["底层企业",companies.length],["多路持有",multi.length],["已知穿透成本 · 万元",known.length?fmt(total):"—"]];
-  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目已投金额计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，权益和追加投资按生效日回溯，期初成本取登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
+  const explain='<p class="fl-note">穿透成本按各路径上级累计权益 × 末层项目剩余在投成本计算，不重复累加基金实缴。'+known.length+' / '+companies.length+' 家企业有完整成本。'+(rows.some(r=>r.estimatedCost)?"含按实缴比例估算的路径。":"")+(cut?"按生效日（含）至失效日（不含）筛选，权益和追加投资按生效日回溯，期初成本取登记值，企业属性取当前档案。":"未填日期的关系仅计入当前视图。")+'</p>';
   const paths=c=>'<details><summary>'+jump(c.p)+' · '+c.paths.length+' 条路径 · '+fmt(c.exposure)+' 万元</summary>'+c.paths.map(r=>'<p>'+esc(r.names.join(" → "))+'　'+fmt(r.exposure)+' 万元'+(r.estimatedCost?"（估算）":"")+'</p>').join("")+'</details>';
   let body="";
   if(periodMode(mode))body=comparison(d,root,sample,cut,start,mode==="收益贡献");

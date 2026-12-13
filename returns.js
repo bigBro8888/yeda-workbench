@@ -89,8 +89,8 @@ const fundReturns=(()=>{
     const fair=num(v?.["未退出部分公允价值（万元）"]),received=num(v?.["累计回收金额（万元）"]);
     const reason=records.length>1?"估值重复":!v?"缺少同日估值":!String(v.估值依据||"").trim()?"缺少估值依据":
      fair==null||received==null||fair<0||received<0?"估值或回收不完整":x.exposure==null?"缺少成本或上级权益":x.estimatedCost?"上级权益为估算值":"";
-    const item={x,date,v,reason,fair,received,gain:null};
-    if(!reason)item.gain=(fair+received)*x.share-x.exposure;
+    const item={x,date,v,reason,fair,received,cost:x.cumulative*x.share,gain:null};
+    if(!reason)item.gain=(fair+received)*x.share-item.cost;
     points.set(key(x),item);
    }
    return points;
@@ -103,7 +103,7 @@ const fundReturns=(()=>{
     const continuous=a.x.links.every((n,i)=>n===b.x.links[i]||i===x.links.length-1&&n.失效日期===x.n.生效日期);
     if(!continuous||a.x.share!==b.x.share)reason="持有区间或上级权益变化";
     else if(b.received<a.received)reason="累计回收减少";
-    else if(b.x.exposure<a.x.exposure)reason="累计成本减少";
+    else if(b.cost<a.cost)reason="累计成本减少";
    }
    rows.push({a,b,x,reason,delta:reason?null:b.gain-a.gain});
   }
@@ -129,9 +129,9 @@ const fundReturns=(()=>{
   return '<h3>项目收益贡献 · '+esc(start)+' 至 '+esc(cut)+'</h3><p class="qr-call">可比路径 '+covered+' / '+rows.length+'，已核对路径贡献合计 '+money(sum)+' 万元。'+esc(leaders.join("。"))+(leaders.length?"。":"")+'</p>'+
    '<p class="qr-note">累计毛损益 =（持仓公允价值 + 累计回收 − 累计已投）× 上级累计权益。本期贡献为折算后的估值变化加新增回收、减新增成本。仅采用直接持有基金在两个基准日的估值，未扣管理费、税费及其他基金层费用。未覆盖的路径不按零计算，结果不等同于基金净损益。</p>'+
    table(["企业","可比路径","本期贡献（万元）"],[...totals.values()].map(t=>[esc(t.name),t.known+" / "+t.total,t.known===t.total?money(t.sum):"待核对"]))+
-   table(["投资路径","期初毛损益","期末毛损益","估值变化","新增回收","新增成本","本期贡献","复核"],rows.map(r=>[esc(label(r.x)),money(r.a?.gain),money(r.b?.gain),r.reason?"—":money((r.b.fair-r.a.fair)*r.x.share),r.reason?"—":money((r.b.received-r.a.received)*r.x.share),r.reason?"—":money(r.b.x.exposure-r.a.x.exposure),money(r.delta),esc(r.reason||"可比")+" "+src(r.x.r,"基金投资情况","项目持仓估值","估值底稿")]))+
+   table(["投资路径","期初毛损益","期末毛损益","估值变化","新增回收","新增成本","本期贡献","复核"],rows.map(r=>[esc(label(r.x)),money(r.a?.gain),money(r.b?.gain),r.reason?"—":money((r.b.fair-r.a.fair)*r.x.share),r.reason?"—":money((r.b.received-r.a.received)*r.x.share),r.reason?"—":money(r.b.cost-r.a.cost),money(r.delta),esc(r.reason||"可比")+" "+src(r.x.r,"基金投资情况","项目持仓估值","估值底稿")]))+
    '<p>持仓底稿 · 估值、回收和已投为直接持有基金的原始金额，单位为万元。</p>'+
-   table(["出资基金 / 项目","基准日","公允价值","累计回收","累计已投","上级权益","估值依据"],rows.flatMap(r=>[r.a,r.b].filter(Boolean).map(({x,v,fair,received,date})=>[esc(x.names.slice(-2).join(" / ")),esc(date),fmt(fair),fmt(received),fmt(x.amount),x.share==null?"—":fmt(x.share*100)+"%"+(x.estimatedCost?"（估算）":""),esc(v?.估值依据||"—")])) )+
+   table(["出资基金 / 项目","基准日","公允价值","累计回收","累计已投","上级权益","估值依据"],rows.flatMap(r=>[r.a,r.b].filter(Boolean).map(({x,v,fair,received,date})=>[esc(x.names.slice(-2).join(" / ")),esc(date),fmt(fair),fmt(received),fmt(x.cumulative),x.share==null?"—":fmt(x.share*100)+"%"+(x.estimatedCost?"（估算）":""),esc(v?.估值依据||"—")])) )+
    (issues.length?'<p class="qr-note">关系复核 · '+issues.map(esc).join("、")+'</p>':"");
  }
  return {analyze,xirr,html,sample,contributions,positionHtml,end};

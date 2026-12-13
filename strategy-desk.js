@@ -11,7 +11,7 @@ const strategyDesk=(()=>{
  const kpis=items=>'<div class="sd-kpi">'+items.map(([t,v,s])=>'<div><span>'+t+'</span><strong>'+v+'</strong><small>'+s+'</small></div>').join("")+'</div>';
  const pick=(title,k,list,v)=>'<label>'+title+'<select data-sd="'+k+'">'+list.map(([id,t])=>'<option value="'+esc(id)+'" '+(String(id)===String(v)?"selected":"")+'>'+esc(t)+'</option>').join("")+'</select></label>';
  const input=(k,t,v,type="number")=>'<label>'+t+'<input data-field="'+k+'" type="'+type+'" step="any" value="'+esc(v)+'" required></label>';
- const pack=(title,body)=>panel('<div class="sd">'+title+body+'</div>');
+ const pack=(title,body="")=>panel('<div class="sd">'+title+body+'</div>');
  const tabs=["组合模拟","现金流预测","产业链图谱","数据质量","集团合并报告"];
  function stats(list,key){
   const groups=new Map();
@@ -129,8 +129,8 @@ const strategyDesk=(()=>{
   const detail=items.filter(x=>x.date.slice(0,7)<=rows.at(-1).period);
   return kpis([["首个储备缺口",first?.period||"无","按月末余额"],["最大储备缺口",num(Math.max(...rows.map(x=>x.gap))),"万元"],["到期单据",detail.length+" 笔",missing.length+" 笔信息不全"],["期末余额",num(rows.at(-1).cash),"万元"]])+
    '<style>'+quarterly.css+'</style><div class="qr">'+graph+'</div>'+
-   '<details><summary>查看单据和假设</summary>'+note("未见回单的已审批单据按登记日期纳入，逾期归入本月，管理费按季末。回款延迟仅影响假设回款。请核实手工流水是否与单据重复。")+
-   table(["业务","日期","方向","金额"],[...detail.map(x=>[x.k,x.date,x.dir,num(x.amount)]),...missing.map(x=>[x.k,"信息不全","未计入",esc(x.x.单号||x.x.id)])])+'</details>'+
+   '<details><summary>查看单据和假设</summary>'+note("未结清的已审批单据仅计入未收付余额，逾期归入本月，管理费按季末。回款延迟仅影响假设回款。请核实手工流水是否与单据重复。")+
+   table(["业务","日期","方向","待收付余额"],[...detail.map(x=>[x.k==="退出应收"?go("退出应收 · "+x.x.出资主体,"直投项目管理",x.x.project,"权益管理","项目回收款","post"):x.k==="缴款通知"?go("缴款通知 · "+x.x.投资人名称,db.自管基金.includes(x.f)?"自管基金":"参股基金",x.f.id,"投资人管理","缴款通知"):x.k,x.date,x.dir,num(x.amount)]),...missing.map(x=>[x.k,"信息不全","未计入",esc(x.x.单号||x.x.id)])])+'</details>'+
    table(["月份","期初","单据收款","预计回款","单据付款","新增付款","期末","储备缺口"],rows.map(x=>[x.period,...[x.open,x.incoming,x.back,x.out,x.investment,x.cash].map(n=>num(n)),x.gap?'<b class="sd-low">'+num(x.gap)+'</b>':"0"]));
  }
  function quality(fs,ps){

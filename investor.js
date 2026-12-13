@@ -115,10 +115,11 @@ const investor=(()=>{
      const part=direct===null?null:direct/100;
      const total=share===null||part===null||warning?null:share*part;
      const approx=estimated||basis==="实缴估算";
-     const amount=num(k===child?n[paid]:asOf&&(changes.length||n.历史成本受限)?intakeCore.costAt(n,cut):n[cost]);
+     const amount=num(k===child?n[paid]:(changes.some(e=>e.released!=null)||asOf&&(changes.length||n.历史成本受限))?intakeCore.costAt(n,cut):n.当前在投成本??n[cost]);
      if(asOf&&n.历史成本受限)issues.push(names.join(" → ")+" · 历史成本未授权");
      const exposure=warning||share===null||amount===null||amount<0?null:amount*share;
-     const row={r,k,n,t,amount,names,module:kind(d,r),chain:[...path,t],links:[...links,n],share,exposure,estimatedCost:estimated,part,total,basis,approx,warning,depth:path.length};
+     const cumulative=k===holding&&changes.some(e=>e.released!=null)?num(intakeCore.investedAt(n,cut)):amount;
+     const row={r,k,n,t,amount,cumulative,names,module:kind(d,r),chain:[...path,t],links:[...links,n],share,exposure,estimatedCost:estimated,part,total,basis,approx,warning,depth:path.length};
      rows.push(row);
      if(warning||part===null)issues.push(names.join(" → ")+" · "+(warning||(restricted?"历史比例未授权":"缺少有效权益比例")));
      if(warning)continue;
@@ -220,7 +221,8 @@ const investor=(()=>{
    const old=a.get(key),now=b.get(key);
    const delta=old?.exposure===null||now?.exposure===null?null:(now?.exposure||0)-(old?.exposure||0);
    const status=!old?"新增持有":!now?"不再持有":signature(old)===signature(now)?"未变":delta===null?"变动待核对":delta>0?"成本增加":delta<0?"成本减少":"路径或权益变动";
-   changes.push({old,now,delta,status,p:(now||old).p});
+   const transfer=old&&now&&now.paths.some(x=>x.n.权益变更?.some(e=>e.released!=null&&e.date>start&&e.date<=end));
+   changes.push({old,now,delta,status:transfer&&delta!==0&&delta!=null?"路径或权益变动 · 部分转让 · "+status:status,p:(now||old).p});
   }
   return {changes,issues,before,after};
  }
@@ -254,6 +256,7 @@ const investor=(()=>{
      v.失效日期&&v.失效日期<=original.权益变更.at(-1).date))throw Error("已有权益变更，不可更换关联档案、修改起始日或截断变更记录");
   }
   const t=resolve(db,sub,v);
+  if(sub===holding&&t&&!original&&db.settings.allocations?.some(x=>x.project===t.id&&x.fund===rid&&!x.edge))throw Error("请从拟投计划按确权交割转入持仓");
   if(v.关联档案&&!t)throw Error("关联档案不存在");
   if(v.失效日期&&(!v.生效日期||v.失效日期<=v.生效日期))throw Error("失效日期须晚于生效日期");
   if(!t)return;

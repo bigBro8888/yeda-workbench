@@ -325,7 +325,7 @@ const intakeCore=(()=>{
   return result;
  }
  const invested="累计已投金额（万元）";
- function costAt(link,cut){
+ function investedAt(link,cut){
   let cost=link[invested];
   if(link.历史成本受限)return null;
   for(const e of (link.权益变更||[]).slice().reverse()){
@@ -334,6 +334,18 @@ const intakeCore=(()=>{
     if(+cost!==+e.costAfter||!(+e.costBefore>=0))return null;
     cost=e.costBefore;
    }
+  }
+  return cost;
+ }
+ function costAt(link,cut){
+  const cost=investedAt(link,cut);
+  const sales=(link.权益变更||[]).filter(e=>e.date<=cut&&e.released!=null);
+  if(sales.length){
+   const micro=v=>{const [x,y=""]=String(v).split(".");return BigInt(x+y.padEnd(6,"0"))};
+   if(![cost,...sales.map(e=>e.released)].every(v=>/^\d+(\.\d{1,6})?$/.test(String(v))))return null;
+   const net=sales.reduce((s,e)=>s-micro(e.released),micro(cost));
+   if(net<0n)return null;
+   return String(net/1000000n)+"."+String(net%1000000n).padStart(6,"0");
   }
   return cost;
  }
@@ -375,6 +387,14 @@ const intakeCore=(()=>{
   check(basis&&basis.length<=200,"请填写变更依据，最多 200 字");
   const entry={date:b.date,type:b.type,before,after,basis,actor,recorded:today};
   if(b.type==="追加投资")addRound(link,b,entry);
+  if(b.type==="部分转让"&&link[invested]!=null){
+   const basisCost=String(costAt(link,b.date));
+   check(/^\d+(\.\d{1,6})?$/.test(basisCost),"请先核对在投成本");
+   const units=(v,d)=>{const [a,b=""]=String(v).split(".");return BigInt(a+b.padEnd(d,"0"))};
+   const start=units(before,10),sold=start-units(after,10);
+   const released=(units(basisCost,6)*sold+start/2n)/start;
+   entry.released=String(released/1000000n)+"."+String(released%1000000n).padStart(6,"0");
+  }
   (link.权益变更??=[]).push(entry);
   link[shareKey]=after;
   return entry;
@@ -395,7 +415,7 @@ const intakeCore=(()=>{
    check(!seen.has(code||name),"同一企业存在重复持仓，请核对");
    seen.add(code||name);
    const amount=(k,max)=>{
-    const s=String((k===shareKey?equityAt(link,end):costAt(link,end))??"").trim();
+    const s=String((k===shareKey?equityAt(link,end):investedAt(link,end))??"").trim();
     check(/^\d+(\.\d{1,10})?$/.test(s)&&s.length<=24&&+s<=max,"请核对 "+name+" 的"+k);
     return s;
    };
@@ -465,6 +485,7 @@ const intakeCore=(()=>{
   if(v.flows?.length)check(JSON.stringify(projectFlows(db,t,v.flows,today))===JSON.stringify(v.flows),"流水关联档案已变化，请退回核实");
  }
  function apply(db,b,user,today,id){
+  if(b.action.startsWith("cap"))return (typeof module!=="undefined"&&module.exports?require("./capital.js"):capitalBook).apply(db,b,user,today,id);
   if(b.action==="equityChange"){
    check(["管理员","经办人"].includes(user.role),"无权益登记权限");
    const fund=[...db.自管基金,...db.参股基金].find(x=>x.id===b.owner);
@@ -716,6 +737,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {positionBase,positionAudit,deltaPositions,taskValues,schemaFor,snapshot,existing,riskAt,costAt,currencies,convertRound,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {positionBase,positionAudit,deltaPositions,taskValues,schemaFor,snapshot,existing,riskAt,investedAt,costAt,currencies,convertRound,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

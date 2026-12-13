@@ -17,6 +17,11 @@ const dealCore=(()=>{
  function candidates(d,p,today){
   const used=new Set((d.settings.closings||[]).filter(x=>!x.void).map(x=>x.receipt));
   return (d.settings.receipts||[]).filter(r=>{
+   const plan=d.settings.allocations?.find(x=>x.project===p.id&&x.fund===r.owner);
+   if(plan){
+    const fund=[...d.自管基金,...d.参股基金].find(x=>x.id===r.owner);
+    if(!fund||!validDay(fund.成立时间)||r.date<fund.成立时间||r.date<plan.date||["募集期","清算期","已清算","已退出","已注销"].includes(fund.基金状态))return false;
+   }
    if(r.section!=="注资缴款"||r.direction!=="付款"||!validDay(r.date)||r.date>today||used.has(r.id)||!cents(r.amount))return false;
    const n=d.notes[r.owner],entry=n?.注资缴款?.find(x=>x.id===r.entry),flow=n?.现金流?.find(x=>x.receiptId===r.id);
    return entry?.状态==="审批通过"&&eq(entry["付款金额（万元）"],r.amount)&&flow?.类型==="付款"&&flow.发生时间===r.date&&eq(flow["发生金额（万元）"],r.amount)&&

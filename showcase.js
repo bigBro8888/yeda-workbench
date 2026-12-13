@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -164,7 +164,11 @@ const demoData=(()=>{
     }
     const diluted=round(history.find(x=>x.估值基准日==="2025-12-31")["最新持股比例（%）"]*fraction);
     intakeCore.changeEquity(edge,{date:"2025-12-17",type:"融资稀释",after:diluted,basis:p.企业简称+"第二轮增资协议"},r.基金经理,"2025-12-17");
-    if(current<diluted)intakeCore.changeEquity(edge,{date:"2026-09-10",type:"部分转让",after:current,basis:p.企业简称+"股权转让协议"},r.基金经理,"2026-09-10");
+    if(current<diluted){
+     const transfer=intakeCore.changeEquity(edge,{date:"2026-09-10",type:"部分转让",after:current,basis:p.企业简称+"股权转让协议"},r.基金经理,"2026-09-10");
+     transfer.released=String(round(amount*.3));
+    }
+    if(owners.length===1)d.notes[p.id].项目回收款[0].关联基金流水="back-"+edge.id;
     for(const x of history)n.项目持仓估值.push({id:idFor(r,"持仓"+i,x.估值基准日),关联档案:p.id,项目名称:p.项目名称,估值基准日:x.估值基准日,"未退出部分公允价值（万元）":round(x["未退出部分公允价值（万元）"]*fraction),"累计回收金额（万元）":round(x["已回收金额（万元）"]*fraction),估值依据:"季度估值工作底稿 · 市场法"});
     r.已投资金额+=amount;r.已投项目数++;
    }
@@ -487,6 +491,25 @@ const demoData=(()=>{
    for(const [i,choice] of ["回避","同意"].entries())committee.apply(d,{action:"vote",id:mid,as:committee.simulation[i],choice,comment:i?"同意附条件执行":"与供应商存在关联关系"},user,"2026-12-06","demo-ballot-"+i)
   }
  }
+ function capitalExamples(d){
+  const user={name:"演示用户",role:"管理员",local:true},f=d.自管基金[1],n=d.notes[f.id],lp=n["认缴/实缴信息"][1];
+  const approved=(owner,sub,row)=>{
+   (d.notes[owner][sub]??=[]).unshift(row);
+   d.notes.daily.unshift({id:"task-"+row.id,objectId:owner,entryId:row.id,module:sub==="退出决策"?"直投项目管理":"自管基金",group:sub==="退出决策"?"投资退出":"投资人管理",sub,stage:"审批通过",date:row.填写时间,person:"林知远",reviewer:"周予安",name:row.事项名称||row.投资人名称+" · "+sub,subject:sub==="退出决策"?d.直投项目管理.find(x=>x.id===owner).项目名称:f.基金名称,type:"我的已办",reviewedAt:row.填写时间,submitted:{...row}});
+  };
+  approved(f.id,"缴款通知",{id:"cap-call",投资人编号:lp.id,投资人名称:lp.投资人名称,期数:2,缴款截止日期:"2026-12-05",状态:"审批通过",填写时间:"2026-11-10","本期应缴金额（万元）":1000});
+  capitalBook.confirm(d,{owner:f.id,section:"缴款通知",entry:"cap-call",date:"2026-11-25",amount:"400",reference:"DEMO-2026-LP-201"},user,"2026-11-25","cap-call-leg1");
+  const edge=n.已投项目信息.find(x=>x.关联档案==="P5");
+  approved("P6","退出决策",{id:"cap-ready",事项名称:"辰屿微电协议回购方案","退出金额（万元）":860,"持股比例（%）":9.23,事项结果:"通过",状态:"审批通过",填写时间:"2026-10-11",填写人:"林知远"});
+  approved("P5","退出决策",{id:"cap-sale",事项名称:"沐山光电部分股权协议转让","退出金额（万元）":1200,"持股比例（%）":9.23,事项结果:"通过",状态:"审批通过",填写时间:"2026-10-08",填写人:"林知远"});
+  capitalBook.apply(d,{action:"capExit",project:"P5",fund:f.id,edge:edge.id,decision:"cap-sale",date:"2026-10-15",due:"2026-12-04",party:"科创产业投资有限公司",method:"股权转让",basis:"股权转让协议 2026-10 第 07 号",prior:"9.23",after:"7.384"},user,"2026-10-15","cap-exit");
+  capitalBook.confirm(d,{owner:f.id,section:"退出应收",entry:"cap-exit",date:"2026-10-31",amount:"450",reference:"DEMO-2026-EXIT-01"},user,"2026-10-31","cap-exit-leg1");
+  const future={id:"fund-pre",基金名称:"启明先进制造二期投资合伙企业（有限合伙）",基金简称:"启明先进制造二期",基金状态:"募集期",基金认缴规模:20000,基金实缴规模:0,基金经理:"林知远",基金编号:"YD-S07",基金类型:"子基金",已投资金额:0};
+  d.自管基金.push(future);d.notes[future.id]={已投项目信息:[],已投子基金信息:[],现金流:[]};
+  const m=d.notes.P3.项目决策[0];
+  d.直投项目管理.find(p=>p.id==="P3").出资主体=future.基金简称;
+  capitalBook.apply(d,{action:"capPlan",project:"P3",fund:future.id,amount:1800,basis:"投委会会议纪要 2026-10 第 12 号",decision:m.id},user,"2026-10-28","cap-allocation");
+ }
  function create(){
   const d=seed(),fs=[...d.自管基金,...d.参股基金];
   d.notes={daily:[]};d.settings={receipts:[],collaboration:[],policyClaims:[],policyResults:[],intake:[],industryMonitor:{code:"C34",name:"通用设备制造业",keywords:"装备,制造,精密",limit:10}};
@@ -499,7 +522,7 @@ const demoData=(()=>{
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals","governance"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance","capital"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
   d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
   if(mode==="governance"){
@@ -596,9 +619,11 @@ const demoData=(()=>{
  // Render documents and ledger snapshots after the workspace binds db.
  function documents(d){
   ledgerNotes(d);
+  if(mode==="capital")capitalExamples(d);
   // Each archive folder has a downloadable source document backed by its own record.
   for(const r of [...d.自管基金,...d.参股基金,...d.直投项目管理]){
    const n=d.notes[r.id],fund=!!r.基金名称;
+   if(r.id==="fund-pre"){n.文档资料=[{id:"demo-doc-fund-pre",文件名称:"二期基金拟投计划.txt",类别:"投资流程",附件类型:"TXT",上传人:r.基金经理,上传时间:"2026-10-28",original:"模拟数据 · 启明先进制造二期尚处募集阶段。远浦装备拟投资 1,800 万元，依据投委会会议纪要 2026-10 第 12 号。基金成立、投资付款及确权前不计入持仓。"}];continue}
    const folders=fund?{基本信息:"基金登记",投资流程:"基金立项",日常管理:"重要事项决策",运营管理:"基金业绩",投资人管理:"认缴/实缴信息",基金投资情况:"已投项目信息",退出管理:"退出计划"}:
     {项目概况:"企业登记",投资流程:"项目立项",投后管理:"项目跟进"};
    Object.assign(folders,{会议纪要:fund?"基金会议":"投后会议",协议文本:"协议签订"});

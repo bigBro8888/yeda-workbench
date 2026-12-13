@@ -54,7 +54,14 @@ const strategyMath=(()=>{
   for(const f of fs){
    const n=d.notes[f.id]||{};
    for(const [k,[dir,key]] of Object.entries(cashAudit.fields))for(const x of n[k]||[]){
-    if(x.状态!=="审批通过"||receipts.has(cashAudit.key(f.id,k,x.id)))continue;
+    if(x.状态!=="审批通过")continue;
+    if(cashAudit.split(k)){
+     const b=cashAudit.balance(d,f.id,k,x),date=x.缴款截止日期||x.到期日;
+     if(!b.valid||b.remaining&&!valid(date))missing.push({f,k,x});
+     else if(b.remaining)items.push({f,k,x,date,amount:Number(b.remaining)/1e6,dir});
+     continue;
+    }
+    if(receipts.has(cashAudit.key(f.id,k,x.id)))continue;
     const amount=val(x[key]),paid=k==="基金管理费"?val(x["实付管理费（万元）"]||0):0;
     const q=quarterly.index(x.缴付期间||"");
     const date=({"缴款通知":x.缴款截止日期,"基金分配":x.基金分配日期,"注资缴款":x.预计付款日期||x.实际付款日期,"基金管理费":q==null?"":fundReturns.end(q)})[k];

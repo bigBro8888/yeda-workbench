@@ -59,9 +59,11 @@ const opsBooks=(()=>{
  }
  function exits(c){
   return c.active.map(x=>{
-   const plan=get("exit",x.p.id),ledger=(x.n.项目回收款||[]).filter(z=>z.状态==="审批通过"&&/转让|回购|清算|退出/.test(z.回收款类型)&&z.时间<=c.cut);
+   const proposal=get("exit",x.p.id),ledger=(x.n.项目回收款||[]).filter(z=>z.状态==="审批通过"&&/转让|回购|清算|退出|减持/.test(z.回收款类型)&&z.时间<=c.cut);
+   const sales=capitalBook.disposals(db,x.p.id).filter(({r})=>r.effective<=c.cut);
+   const plan=sales.length?{...proposal,date:sales.map(({r})=>r.到期日).sort()[0],method:[...new Set(sales.map(({r})=>r.method))].join("、"),stage:"交割应收",expected:sum(sales,y=>+y.r["应收金额（万元）"])+sum(ledger.filter(z=>!z.退出编号),z=>+z["金额(万元)"])}:proposal;
    const paid=sum(ledger,z=>z["金额(万元)"]),due=Math.max(0,(plan.expected??0)-paid);
-   return {...x,plan,paid,due,late:plan.date<c.cut&&due>.005,ledger};
+   return {...x,plan,paid,due,late:sales.length?sales.some(({f,r})=>r.到期日<c.cut&&cashAudit.balance(db,f.id,"退出应收",r,c.cut).remaining>0n):plan.date<c.cut&&due>.005,ledger};
   }).sort((x,y)=>(x.plan.date||"9999").localeCompare(y.plan.date||"9999"));
  }
  function exitView(c){

@@ -1,6 +1,6 @@
 "use strict";
 const cashAudit=(()=>{
- const fields={"缴款通知":["收款","本期应缴金额（万元）"],"基金管理费":["付款","本期应付管理费（万元）"],"基金分配":["付款","本期分配总金额（万元）"],"注资缴款":["付款","付款金额（万元）"]};
+ const fields={"退出应收":["收款","应收金额（万元）"],"缴款通知":["收款","本期应缴金额（万元）"],"基金管理费":["付款","本期应付管理费（万元）"],"基金分配":["付款","本期分配总金额（万元）"],"注资缴款":["付款","付款金额（万元）"]};
  const amount="发生金额（万元）";
  const key=(owner,section,entry)=>JSON.stringify([owner,section,entry]);
  const index=(rows,by)=>{
@@ -24,6 +24,16 @@ const cashAudit=(()=>{
   return (v<0n?"−":"")+(n/1000000n).toLocaleString("zh-CN")+(frac?"."+frac:"");
  }
  const validDate=s=>typeof s==="string"&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
+ const split=s=>["缴款通知","退出应收"].includes(s);
+ function balance(data,owner,section,row,cut="9999-12-31"){
+  const total=cents(row[fields[section][1]]);
+  const receipts=(data.settings.receipts||[]).filter(r=>r.owner===owner&&r.entry===row.id&&r.section===section&&r.date<=cut);
+  const paid=receipts.reduce((s,r)=>s+(cents(r.amount)??0n),0n);
+  const remaining=(total??0n)-paid;
+  const valid=total>0n&&remaining>=0n&&receipts.every(r=>cents(r.amount)>0n&&r.direction===fields[section][0])&&
+   new Set(receipts.map(r=>r.reference)).size===receipts.length&&new Set(receipts.map(r=>r.id)).size===receipts.length;
+  return {total,paid,remaining,receipts,valid};
+ }
  function reconcile(data,fund="",start="",end=""){
   const receipts=data.settings.receipts||[],funds=[...data.自管基金,...data.参股基金];
   const records=funds.flatMap(f=>(data.notes[f.id]?.现金流||[]).map((r,i)=>({f,r,i})));
@@ -51,19 +61,24 @@ const cashAudit=(()=>{
    if(receipt){
     const k=orderKey(receipt),match=orders(k),rule=Object.hasOwn(fields,receipt.section)&&fields[receipt.section];
     if(!receipt.reference||byReference(receipt.reference).length!==1)issues.push("回单编号缺失或重复");
-    if(byOrder(k).length!==1)issues.push("同一业务重复核销");
-    if(!orphan&&(receipt.direction!==r.类型||receipt.date!==date||receipt.section!==r.业务类型||cents(receipt.amount)!==value))issues.push("回单与流水不符");
+    if(!split(receipt.section)&&byOrder(k).length!==1)issues.push("同一业务重复核销");
+    if(!orphan&&(receipt.direction!==r.类型||receipt.date!==date||(receipt.section==="退出应收"?"项目回款":receipt.section)!==r.业务类型||cents(receipt.amount)!==value))issues.push("回单与流水不符");
     if(!rule||match.length!==1)issues.push("原业务单据缺失或不唯一");
     else{
      entry=match[0].row;
      if(entry.状态!=="审批通过")issues.push("单据未审批通过");
-     if(rule[0]!==receipt.direction||cents(entry[rule[1]])!==cents(receipt.amount))issues.push("审批金额或方向与回单不符");
+     const partial=split(receipt.section),exit=receipt.section==="退出应收";
+     if(rule[0]!==receipt.direction||(partial?!balance(data,f.id,receipt.section,entry).valid:cents(entry[rule[1]])!==cents(receipt.amount)))issues.push("审批金额或方向与回单不符");
      const party=entry.投资人名称||entry.投资人||entry.出资主体;
-     if(!orphan&&((party&&party!==r.往来单位)||(entry.投资人编号||"")!==(r.投资人编号||"")))issues.push("往来单位或投资人不符");
-     history=jobs(k);
+     if(!orphan&&((party&&party!==r.往来单位)||(entry.投资人编号||receipt.lp||"")!==(r.投资人编号||"")))issues.push("往来单位或投资人不符");
+     history=exit?jobs(key(entry.project,"退出决策",entry.decision)):jobs(k);
+     if(exit){
+      const ref=data.notes[entry.project]?.项目回收款?.filter(z=>z.receiptId===receipt.id)||[];
+      if(ref.length!==1||ref[0].时间!==date||ref[0].退出编号!==entry.id||cents(ref[0]["金额(万元)"])!==value)issues.push("项目回收款与基金流水不符");
+     }
      const passed=history.filter(j=>j.stage==="审批通过");
      if(passed.length!==1)issues.push("审批记录缺失或不唯一");
-     else if(passed[0].submitted&&cents(passed[0].submitted[rule[1]])!==cents(receipt.amount))issues.push("提交时金额与回单不符");
+     else if(passed[0].submitted&&cents(passed[0].submitted[exit?"退出金额（万元）":rule[1]])!==cents(entry[rule[1]]))issues.push("提交时金额与回单不符");
     }
    }
    rows.push({f,r,date,value,inbound,included,issues,receipt,entry,history,orphan:!!orphan,
@@ -134,6 +149,6 @@ const cashAudit=(()=>{
    if(x)inspect(x);else notice("流水已变化，请刷新后重试");
   }
  });
- return {reconcile,format,cents,fields,key,evidence,ledger,example,demoId,inspect};
+ return {balance,split,reconcile,format,cents,fields,key,evidence,ledger,example,demoId,inspect};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=cashAudit;

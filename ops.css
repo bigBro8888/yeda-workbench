@@ -127,3 +127,9 @@
  .oc-list td small{display:inline;margin-left:6px}
  .oc-filters button{padding:6px 8px}
 }
+.op .op-proof{overflow-wrap:anywhere;background:#f4f8ff;color:#486585;padding:12px;border-radius:6px;font-size:13px}
+.op #op-bank-error:not(:empty){color:#923721;background:#fff6ed;padding:12px}
+.op #op-bank-error:empty{display:none}
+.op .op-row input[hidden]{display:none}
+.op-trial .op-badge{white-space:nowrap}
+.op-trial .op-error:not(:empty){color:#a33722;background:#fff6ed;padding:10px}

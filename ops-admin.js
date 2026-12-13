@@ -36,7 +36,8 @@ const opsAdmin=(()=>{
    request.onupgradeneeded=()=>request.result.createObjectStore("files");
    request.onsuccess=()=>{
     const con=request.result,tx=con.transaction("files",mode);
-    const done=operation(tx.objectStore("files"));
+    let done;
+    try{done=operation(tx.objectStore("files"))}catch(error){tx.abort();con.close();no(error);return}
     tx.oncomplete=()=>{con.close();ok(done())};tx.onabort=()=>{con.close();no(tx.error)};
    };
   });
@@ -58,6 +59,7 @@ const opsAdmin=(()=>{
  async function snapshot(c){
   const item={time:new Date().toLocaleString("sv-SE"),data:JSON.stringify(db),ops:JSON.stringify(c.s),files:await all(demoData.files)};
   item.hash=await fingerprint(item);
+  if(JSON.stringify(c.s)!==item.ops||JSON.stringify(db)!==item.data)throw Error("备份过程中档案已更新，请重新创建");
   const id=uid();
   await store(backupKey(),"readwrite",s=>{s.put(item,id);return ()=>true});
   ops.save("创建本机备份",null,{id,hash:item.hash},()=>{});
@@ -70,22 +72,39 @@ const opsAdmin=(()=>{
   }catch(e){target.textContent=e.message}
  }
  function backups(c){
-  queueMicrotask(history);
-  return card("浏览器备份与恢复",note("将当前演示档案、经营管理记录和本机上传的附件备份到此浏览器。内置演示文档由样本生成。清理站点存储也会清除备份。")+
-   note("恢复演练将写入独立的恢复库，只覆盖上一次演练的副本。原档案与备份均保留。")+'<div id="op-copies"></div>',b("创建备份","backup","","primary"));
+  const view=demoData.mode==="restore";
+  if(!view)queueMicrotask(history);
+  const [business,bank]=opsData.summary(db,c.s,c.q);
+  return opsData.proof(c)+card("季度收付 · "+c.q,
+    table(["数据范围","计入笔数","收款（万元）","付款（万元）","净额（万元）"],[business,bank])+
+    note("统计季度决定核对范围，备份保留全部期间。银行流水独立核对，不重复计入基金收付。"),ops.open("查看银行流水 →","银行流水","",c.q))+
+   (view?changes(c):card("浏览器备份与恢复",note("将演示档案、经营记录和上传附件保存在此浏览器。内置文档由样本生成。清理站点存储会清除备份。")+
+    note("演练只覆盖上次的独立副本。写入后重新读取并校验全部内容，按上方季度核对笔数与收付合计。")+'<div id="op-copies"></div>',b("创建备份","backup","","primary")));
  }
- async function restore(r){
+ async function restore(r,c){
   if(demoData.mode==="restore")throw Error("请从原演示库发起恢复");
-  if(!confirm("将覆盖上一次的恢复演练副本，保留当前演示档案。继续吗？"))return;
-  const id="yeda.showcase.restore.v1",prev=localStorage.getItem(id),aux=id+".operation.v1",old=localStorage.getItem(aux);
+  const before=opsData.summary(JSON.parse(r.data),JSON.parse(r.ops),c.q);
+  if(!confirm("在独立副本恢复并核对 "+c.q+"，覆盖上一次的演练副本，保留当前演示档案。继续吗？"))return;
+  const id="yeda.showcase.restore.v1",aux=id+".operation.v1",proof=id+".proof",files="yeda-showcase-restore-files";
+  const keys=[id,aux,proof],previous=keys.map(k=>localStorage.getItem(k)),oldFiles=await all(files);
+  const putFiles=entries=>store(files,"readwrite",s=>{s.clear();for(const [k,f] of entries)s.put(f,k);return ()=>true});
+  let written=false;
   try{
    localStorage.setItem(id,r.data);localStorage.setItem(aux,r.ops);
-   await store("yeda-showcase-restore-files","readwrite",s=>{s.clear();for(const [k,f] of r.files)s.put(f,k);return ()=>true});
+   await putFiles(r.files);written=true;
+   const fresh={data:localStorage.getItem(id),ops:localStorage.getItem(aux),files:await all(files)};
+   if(await fingerprint(fresh)!==r.hash)throw Error("恢复后的内容校验不符");
+   const after=opsData.summary(JSON.parse(fresh.data),JSON.parse(fresh.ops),c.q);
+   if(JSON.stringify(after)!==JSON.stringify(before))throw Error("恢复前后季度合计不符");
+   const range=c.year+"-"+String(+c.q.slice(-1)*3-2).padStart(2,"0")+"-01~"+c.cut;
+   localStorage.setItem(proof,JSON.stringify({q:c.q,range,before,mode:demoData.mode,files:fresh.files.length,time:r.time,hash:r.hash}));
   }catch(e){
-   for(const [k,v] of [[id,prev],[aux,old]])if(v==null)localStorage.removeItem(k);else localStorage.setItem(k,v);
+   keys.forEach(k=>localStorage.removeItem(k));
+   previous.forEach((v,i)=>{if(v!=null)localStorage.setItem(keys[i],v)});
+   if(written)await putFiles(oldFiles);
    throw e;
   }
-  const url=new URL(location.href);url.searchParams.set("demo","restore");url.hash="经营管理//操作审计";location.assign(url);
+  const url=new URL(location.href);url.searchParams.set("demo","restore");url.hash="经营管理//备份恢复//"+c.q;location.assign(url);
  }
  function bridge(c){
   const jobs=list("job");
@@ -95,11 +114,11 @@ const opsAdmin=(()=>{
     card("企业事件与行情",note("模拟工商、司法和行情变动。按企业匹配，确认后生成跟进待办。")+
     (events.length?table(["关联企业","日期","来源","事项","操作"],events.map(x=>[esc(x.name),esc(x.date),esc(x.kind),esc(x.text),x.done?"已转待办":b("生成待办","assign",x.id)])):note("可同步三条模拟事件，重复同步会按事件编号去重。")),b("同步模拟事件","events"))+
     card("银企流水核对",note("按回单号、金额、方向与日期逐笔核对，重复凭证和差异记录保留待查。仅在演练区生成凭证清单。")+
-    (bank.length?table(["银行流水号","日期","金额","方向","差异","凭证"],bank.map(x=>[esc(x.ref),esc(x.date),num(x.amount),esc(x.dir),esc(x.issue||"一致"),x.issue?"待核":esc(x.voucher)])):note("使用现有回单构造对账样本，含一笔金额差异。")),b("模拟银行对账","bank")+b("下载凭证","vouchers"));
+    (bank.length?table(["银行流水号","日期","金额","方向","差异","凭证"],bank.map(x=>[esc(x.ref),esc(x.date),num(x.amount),esc(x.dir),esc(x.issue||"一致"),x.issue?"待核":esc(x.voucher)])):note("使用现有回单构造对账样本，含一笔金额差异。")),ops.open("导入银行流水 →","银行流水","",c.q)+b("模拟银行对账","bank")+b("下载凭证","vouchers"));
  }
  function screen(c){
-  if(c.tab==="操作审计")queueMicrotask(filterAudit);
-  return ({"组织权限":roles,"操作审计":changes,"备份恢复":backups,"协同与对接":bridge})[c.tab]?.(c);
+  if(c.tab==="操作审计"||c.tab==="备份恢复"&&demoData.mode==="restore")queueMicrotask(filterAudit);
+  return ({"组织权限":roles,"操作审计":changes,"银行流水":opsData.screen,"备份恢复":backups,"协同与对接":bridge})[c.tab]?.(c);
  }
  function sync(c){
   const records=c.ps.slice(0,3).map((p,i)=>({id:"evt-"+p.id,name:M.name(p),project:p.id,date:c.cut,kind:["工商","司法","行情"][i],text:["登记负责人变更，核实授权","新增合同纠纷线索，核实案情","可比行业指数模拟下调 6%，复核估值"][i]}));
@@ -116,6 +135,8 @@ const opsAdmin=(()=>{
   ops.save("模拟银行对账",null,{总数:rows.length,差异:rows.filter(x=>x.issue).length},s=>s.records.bank=Object.fromEntries(rows.map(x=>[x.id,x])));
  }
  async function action(c,a,id){
+  if(a==="restore-return")return opsData.back();
+  if(a.startsWith("bank-"))return opsData.action(c,a,id);
   switch(a){
    case "org":{
     const forbidden=new Set([id]);
@@ -150,8 +171,8 @@ const opsAdmin=(()=>{
    }
    case "backup":await snapshot(c);break;
    case "restore":case "verify":{
-    const item=await read(id);if(await fingerprint(item)!==item.hash)throw Error("备份校验不符");
-    if(a==="restore")await restore(item);else modal("备份校验通过",note("SHA-256")+"<code>"+item.hash+"</code>");break;
+    const item=await read(id);if(!item||await fingerprint(item)!==item.hash)throw Error("备份校验不符");
+    if(a==="restore")await restore(item,c);else modal("备份校验通过",note("SHA-256")+"<code>"+item.hash+"</code>");break;
    }
    case "events":sync(c);break;
    case "bank":bankSync();break;

@@ -357,11 +357,12 @@ function listPage(){if(proj()&&group==="阶段回放"&&!scopedReader())return de
 function kv(r,keys){return '<div class="detailgrid">'+keys.map(k=>'<div><small>'+esc(k)+'</small>'+esc(first(r[k]))+'</div>').join("")+'</div>'}
 function currentGroups(){
  const postStages=flowOrder().filter(s=>db.settings?.customStages?.直投项目管理?.some(t=>t.phase==="在管投后"&&t.name===s));
- if(!proj())return {...detailGroups,...(typeof quarterTrack!=="undefined"&&!scopedReader()&&showingDemo?{"季度跟踪":quarterTrack.tabs}:{}),投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
+ if(!proj())return {...detailGroups,...(!scopedReader()?{退出管理:[...detailGroups.退出管理,"清算核对"]}:{}),...(typeof quarterTrack!=="undefined"&&!scopedReader()&&showingDemo?{"季度跟踪":quarterTrack.tabs}:{}),投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
  const space=scopedReader()?{}:{"项目协同":[]};
  return projectDetailMode()==="post"?{"企业概况":[],...space,...projectPostGroups,...(postStages.length?{投资流程:postStages}:{})}:{"项目概况":[],...space,"投资流程":flowOrder(),"文档资料":["文档资料"]}}
 function detailPage(r){const tree=currentGroups();if(!Object.hasOwn(tree,group))group=Object.keys(tree)[0];if(!tree[group].includes(sub))sub=tree[group][0]||"";
  const header=recordView.header(r,tree);
+ if(fund()&&group==="退出管理"&&sub==="清算核对"&&!scopedReader())return header+liquidationDesk.view(r);
  if(fund()&&group==="季度跟踪")return header+quarterTrack.view(r);
  if(fund()&&group==="基金投资情况"&&sub==="权益变更")return header+equityHistory.view();
  if(proj()&&group==="项目协同")return header+projectSpace.view(r);
@@ -464,12 +465,15 @@ function logs(id,what){db.notes[id]??={};(db.notes[id].变更记录??=[]).unshif
 function saveForm(v){
  if(("经度" in v||"纬度" in v)&&["直投项目管理","资源池","企业库"].includes(page))portfolioMap.coord(v);
  const {mode,id}=formState,rs=db[page],r=rs.find(z=>z.id===id);
+ if(fund()&&["new","edit"].includes(mode)&&v.基金状态==="已清算"&&r?.基金状态!=="已清算")throw Error("请在退出管理的清算核对中提交报告，通过复核后登记已清算");
+ if(fund()&&["note","removeNote"].includes(mode)&&id&&liquidation.linked(db,rid,id))throw Error("清算已引用此原件或流水，请保留原记录");
  if(mode==="equity")return equityHistory.save(v);
  if(["new","edit","admit"].includes(mode))customFields.validate(db,mode==="admit"?"直投项目管理":page,v);
  if(mode==="remove"&&page==="股票变动"){updateStockChange(owningStock(r),r,null);return}
  if(mode==="remove"&&page==="股票列表"&&db.股票变动.some(change=>owningStock(change)?.id===id))throw Error("请先处理该持仓的变动记录");
  if(mode==="terminate"){r.终止前状态=r.项目状态;r.项目状态="已终止";r.终止原因=v.终止原因;logs(id,"终止项目："+v.终止原因);return}
  if(mode==="remove"){
+  if(fund()&&liquidation.books(db,id).length)throw Error("已有清算记录，请保留本基金档案");
   if((proj()||fund())&&(capitalBook.plans(db).some(x=>[x.fund,x.project].includes(id))||capitalBook.disposals(db).some(x=>x.f.id===id||x.r.project===id)))throw Error("此档案已关联投资计划或退出应收");
   if((proj()||fund())&&governanceCore.linked(db,id))throw Error("已有治理记录，请保留原档案");
   if(proj()&&dealCore.entries(db,r).length)throw Error("已关联交割记录的项目不可删除");

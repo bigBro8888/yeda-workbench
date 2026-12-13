@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -522,7 +522,7 @@ const demoData=(()=>{
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals","governance","capital","allocation"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance","capital","allocation","liquidation"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
   d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
   if(mode==="governance"){
@@ -619,7 +619,7 @@ const demoData=(()=>{
  // Render documents and ledger snapshots after the workspace binds db.
  function documents(d){
   ledgerNotes(d);
-  if(["capital","allocation"].includes(mode))capitalExamples(d);
+  if(["capital","allocation","liquidation"].includes(mode))capitalExamples(d);
   if(mode==="allocation"){
    const fund=d.自管基金[1].id,w=(action,body,date,id)=>waterfall.apply(d,{action,fund,...body},{role:"管理员",name:action==="lpReview"?"陆宁":"沈清和"},date,id);
    const decline=d.notes[fund].基金估值.find(x=>x.定期估值季度==="2025Q3");
@@ -642,6 +642,24 @@ const demoData=(()=>{
     const label=r.基金简称||r.企业简称;
     n.文档资料.push({id:"demo-doc-"+r.id+"-"+category,文件名称:label+"-"+category+"-摘录.txt",类别:category,附件类型:"TXT",上传人:r.基金经理||r.项目经理,上传时间:"2026-11-26",section:key});
    }
+  }
+  if(mode==="liquidation"){
+   const f=d.自管基金[1],n=d.notes[f.id],now="2026-12-02";
+   const doc=(notes,id,title,body)=>notes.文档资料.unshift({id,文件名称:title+".txt",类别:"退出管理",上传人:"沈清和",附件类型:"TXT",上传时间:now,original:source+" · 模拟演示材料\n"+title+"\n"+body});
+   doc(n,"demo-doc-liq-1","合同争议受理记录","模拟案号 YS-2026-12，合同履行争议，涉及 120 万元。等待调解，尚未支付。");
+   doc(n,"demo-doc-liq-2","模拟调解结案材料","模拟案号 YS-2026-12，双方已和解，互不承担付款义务。供办结演示使用。");
+   liquidation.apply(d,{fund:f.id,action:"liqOpen",kind:"诉讼",ref:"YS-2026-12",title:"服务合同履行争议",amount:"120",party:"远诚咨询",due:"2026-12-10",owner:"沈清和",basis:"受理记录第 2 页",file:"demo-doc-liq-1"},{role:"经办人",name:"沈清和"},now,"liq-case-demo");
+   const closed={id:"fund-runoff",基金名称:"青禾成长一期投资合伙企业（有限合伙）",基金简称:"青禾成长一期",基金编号:"YD-QH01",基金类型:"直投基金",基金状态:"清算期",成立时间:"2021-03-19",基金经理:"周予安",基金管理人:"启明股权投资管理有限公司",基金认缴规模:1000,基金实缴规模:1000,已投资金额:800};
+   d.自管基金.push(closed);
+   const h=d.notes[closed.id]={现金流:[],文档资料:[],已投子基金信息:[],已投项目信息:[{id:"qh-p",项目名称:"青禾装备",生效日期:"2021-09-28",失效日期:"2026-08-06",项目状态:"全部退出","累计已投金额（万元）":800,"累计已退出金额（万元）":1000}]};
+   const lp={投资人名称:"产业发展中心",投资人编号:"qh-lp"};
+   h["认缴/实缴信息"]=[{id:"qh-lp",投资人名称:lp.投资人名称,"认缴金额（万元）":1000,"实缴金额（万元）":1000}];
+   settle(d,closed,"缴款通知",{...lp,缴款截止日期:"2021-05-15","本期应缴金额（万元）":1000},"2021-05-10",lp.投资人名称,"周予安");
+   settle(d,closed,"注资缴款",{出资主体:"青禾装备","付款金额（万元）":800},"2021-09-28","青禾装备","周予安");
+   h.现金流.push({id:"qh-recovery",发生时间:"2026-08-06",业务类型:"项目回款",往来单位:"青禾装备",类型:"收款","发生金额（万元）":1000,备注:"退出协议及银行流水 QH-0806"});
+   settle(d,closed,"基金管理费",{投资人:closed.基金管理人,单号:"QH-GL",缴付期间:"2026Q3","本期应付管理费（万元）":20},"2026-09-20",closed.基金管理人,"周予安");
+   settle(d,closed,"基金分配",{...lp,基金分配日期:"2026-11-10","本期分配总金额（万元）":1180},"2026-11-10",lp.投资人名称,"周予安");
+   doc(h,"demo-doc-liq-3","青禾清算决议及银行对账表","累计实缴 1,000 万元，项目出资 800 万元，退出收回 1,000 万元。管理费 20 万元，已分配 1,180 万元，余额 0 万元。无未决争议。");
   }
   d.投资建议书=d.直投项目管理.slice(1,5).map((r,i)=>({id:"memo-"+i,project:r.id,name:r.项目名称+"投资建议书",author:r.项目经理,date:day(),version:1,text:source+"\n"+proposalText(r)}));
   d.行业报告=["2026-11-30","2026-09-30","2026-06-30"].map((date,i)=>{

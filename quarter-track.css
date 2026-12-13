@@ -1,0 +1,47 @@
+.qt .qt-head,.qt-bar,.qt-head label{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.qt .qt-head>div{margin-right:auto}
+.qt .qt-head h3{font-size:17px;margin:0}
+.qt .qt-head span,.qt .qt-head label,.qt-trace summary,.qt td>small{color:#5a718b;font-size:13px}
+.qt .sd-kpi strong{font-size:clamp(19px,1.7vw,26px)}
+.qt .qt-bar{margin:16px 0}
+.qt .qt-bar button.active{background:#eaf2ff;color:#155fc5;border-color:#bed5f7}
+.qt .qt-bar button.primary{margin-left:auto}
+.qt .qt-name{min-width:136px}
+.qt td>small{display:block;white-space:normal;max-width:185px}
+.qt .qt-trace{margin-left:7px}
+.qt-trace p{font-size:12px;max-width:260px;white-space:normal}
+.qt .tablewrap :is(th,td){padding:10px}
+.qt .tablewrap button.link{padding:5px 7px}
+.qt #qt-paper{min-width:0}
+.qt #qt-paper .qr{padding:18px;border:1px solid #d6e1ef}
+#qt-plan label{display:flex;gap:10px;align-items:center;padding:9px}
+#qt-plan input[type=checkbox]{width:16px;height:16px}
+#qt-plan input[type=date]{width:auto}
+@media(max-width:740px){
+.qt .qt-head{gap:4px}
+.qt .qt-head>div{width:100%}
+.qt .qt-bar{gap:5px}
+.qt .qt-bar button{padding:6px 8px}
+.qt #qt-paper .qr{padding:4px}
+.qt #qt-paper .qr-cover{padding:14px}
+.qt #qt-paper .qr-cover h1{font-size:21px}
+.qt .sd-kpi>div{padding:12px}
+.qt .qt-name{text-align:right}
+}
+
+.qt .op-badge,.qt-roll .op-badge{display:inline-block;font-size:12px;padding:3px 7px;border-radius:5px;background:#e7f6ef;color:#117458}
+:is(.qt,.qt-roll) .op-badge.warn{background:#fff3df;color:#984a10}
+.qt-roll{display:grid;grid-template-columns:1.15fr 1fr 1fr auto;gap:12px 24px;align-items:center;margin-top:16px;border:1px solid #d9e5f4;background:#f6faff;padding:16px 20px;border-radius:10px;color:#465f7e}
+.qt-roll b,.qt-meter,.qt-meter i{display:block}
+.qt-roll b{color:#173962;font-size:16px}
+.qt-meter{background:#d9e5f4;height:6px;border-radius:6px;margin-top:8px}
+.qt-meter i{background:#167d80;height:100%;border-radius:6px}
+.qt-roll small{grid-column:1/-1;color:#546b86;font-size:12px}
+.qt-roll details{min-width:0;color:#155fc5}
+.qt-roll details[open]{grid-column:1/-1}
+.qt-roll details[open] summary{margin-bottom:10px}
+.qt-roll td small{display:block;white-space:normal}
+@media(max-width:740px){
+.qt-roll{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:12px}
+.qt-roll>div:first-child,.qt-roll details{grid-column:1/-1}
+}

@@ -353,11 +353,12 @@ function listPage(){const rs=visibleRows();number=Math.max(1,Math.min(number,Mat
 function kv(r,keys){return '<div class="detailgrid">'+keys.map(k=>'<div><small>'+esc(k)+'</small>'+esc(first(r[k]))+'</div>').join("")+'</div>'}
 function currentGroups(){
  const postStages=flowOrder().filter(s=>db.settings?.customStages?.直投项目管理?.some(t=>t.phase==="在管投后"&&t.name===s));
- if(!proj())return {...detailGroups,投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
+ if(!proj())return {...detailGroups,...(typeof quarterTrack!=="undefined"&&!scopedReader()&&showingDemo?{"季度跟踪":quarterTrack.tabs}:{}),投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
  const space=scopedReader()?{}:{"项目协同":[]};
  return projectDetailMode()==="post"?{"企业概况":[],...space,...projectPostGroups,...(postStages.length?{投资流程:postStages}:{})}:{"项目概况":[],...space,"投资流程":flowOrder(),"文档资料":["文档资料"]}}
 function detailPage(r){const tree=currentGroups();if(!Object.hasOwn(tree,group))group=Object.keys(tree)[0];if(!tree[group].includes(sub))sub=tree[group][0]||"";
  const header=recordView.header(r,tree);
+ if(fund()&&group==="季度跟踪")return header+quarterTrack.view(r);
  if(fund()&&group==="基金投资情况"&&sub==="权益变更")return header+equityHistory.view();
  if(proj()&&group==="项目协同")return header+projectSpace.view(r);
  if(!sub)return header+recordView.overview(r);
@@ -575,7 +576,7 @@ document.addEventListener("click",async e=>{
   if(projectDetailMode()!==v)navigate(page,rid,v==="post"?"企业概况":"项目概况","",v);
   return;
  case "detailGroup":if(group===v)return;navigate(page,rid,v,"",proj()?projectDetailMode():"");return;
- case "detailSub":if(sub===v)return;navigate(page,rid,group,v,proj()?projectDetailMode():"");return;
+ case "detailSub":if(sub===v)return;navigate(page,rid,group,v,proj()?projectDetailMode():group==="季度跟踪"?detailMode.split("~")[0]:"");return;
  case "history":modal("变更记录",table(["操作","填写人","填写时间"],(db.notes[rid]?.变更记录||[]).map(l=>[esc(l.操作),esc(l.填写人),esc(l.填写时间)])));return;
  case "viewRow":{const row=records().find(z=>z.id===v);modal(pageLabel(page),kv(row,["资源池","企业库"].includes(page)?enterpriseFields:(fields[page]||"名称").split(" "))+(["资源池","企业库"].includes(page)?structures(row,false):""));return}
  case "addNote":if(sub==="财务情况"){financeEditor(recordView.defaults());return}if(sub==="文档资料"){formState={mode:"upload"};modal("上传文件",'<label>附件<input type="file" name="file" required></label>'+input("类别",docFilter.folder||documentCategories([])[0],documentCategories(db.notes[rid]?.文档资料||[]),true),true)}else editor("note",{...recordView.defaults(),填写时间:day(),填写人:actor(),创建日期:day(),创建人:actor(),发起人:actor(),记录人员:actor(),数据来源:projectDetailMode()==="post"?"投后":"投前",状态:"草稿"});return;

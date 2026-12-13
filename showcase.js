@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","archives","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","archives","forms","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -570,6 +570,21 @@ const demoData=(()=>{
    governanceCore.apply(d,{action:"govTask",target:"P6",meeting:d.notes.P6.公司三会[1].id,basis:"董事会决议 2026 年第 8 号",resolution:"控制年度设备支出，按月复核执行进度。",text:"提交四季度预算执行情况及差异说明",owner:u.name,due:"2026-12-25"},u,"2026-11-30","gov-budget");
   }
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
+  if(mode==="forms"){
+   const kind="自管基金",stage="合规复核",a="股权投资部",b="产业投资部",s=d.settings;
+   const order=[...detailGroups.投资流程];order.splice(order.indexOf("尽职调查")+1,0,stage);
+   s.stageOrders={[kind]:order};s.customStages={[kind]:[{name:stage,phase:"基金"}]};
+   const config={updated:"2026-10-10",author:"演示用户",kind,active:true,required:true,type:"文本",choices:[]};
+   s.stageForms=[{...config,stage,key:"sf_basis",label:"复核依据",wide:true},{...config,stage,key:"sf_law",label:"法律意见编号",department:a},{...config,stage,key:"sf_plan",label:"产业目录编号",department:b}];
+   s.customFields.push({...config,key:"cf_code",label:"协议索引",department:a,required:false});
+   for(const [i,f] of d.自管基金.entries()){
+    f.所属部门=i%2?b:a;
+    if(i%2===0)f.cf_code="协议档案 "+f.基金编号;
+    const code=i%2?{sf_plan:"产业目录-2026-"+(i+1)}:{sf_law:"法审-2026-"+(i+1)};
+    d.notes[f.id][stage]=[{id:"compliance-"+i,事项名称:f.基金简称+"合规复核",状态:"草稿",填写人:"演示用户",填写时间:"2026-11-25",备注:"审阅投资限制与项目准入条件",sf_basis:"合伙协议第六条及尽职调查底稿",...code}];
+   }
+   s.approvalRoutes.unshift({module:kind,section:stage,id:"compliance-flow",version:1,enabled:true,minimum:0,prior:[],documents:[],nodes:[{mode:"any",members:["风控专员"]}],updated:"2026-11-20"});
+  }
   if(mode==="weekly"){
    const closed=d.notes.P5.重大风险事项[0].remedy;
    closed.events.push({date:"2026-12-02",action:"riskSubmit",actor:closed.owner,reason:"已补齐客户验收单和分期回款证明。"},

@@ -1,0 +1,10 @@
+.cf-preview-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-top:20px}
+#modal .cf-preview-head label{display:flex;align-items:center;gap:12px;margin:0}
+#modal .cf-preview-head select{width:auto;max-width:260px}
+#modal .cf-preview{border:1px solid #dae4ef;background:#f6f9fd;padding:16px;border-radius:8px;margin:10px 0}
+#modal [data-dept][hidden]{display:none}
+.cf-stamp:not(:empty){padding:10px 14px;border-left:3px solid #365f9b;background:#f4f8fd;color:#3d5879;font-size:13px}
+.cf-record{margin:12px 0;padding:15px 20px;border:1px solid #d9e3ef;border-radius:8px;background:#fff;color:#36506a}
+.cf-record:first-of-type{border-left:3px solid #2363c8;background:#f6f9ff}
+.cf-record h3{margin:0 0 5px;color:#173555}
+.cf-record small{font-size:13px;color:#536a83}

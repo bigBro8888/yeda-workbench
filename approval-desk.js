@@ -14,10 +14,10 @@ const approvalDesk=(()=>{
   return stages.includes(s)?stages.slice(0,stages.indexOf(s)):stages;
  };
  function branchFields(m,section){
-  const fields=m===modules[2]?["清科行业","运营主体所在地","投资方式","投资轮次","项目经理"]:["基金类型","基金级别","所属公司","所属部门","基金经理"];
+  const fields=m===modules[2]?["清科行业","运营主体所在地","投资方式","投资轮次","项目经理","所属部门"]:["基金类型","基金级别","所属公司","所属部门","基金经理"];
   const numbers=m===modules[2]?["拟投资金额","累计出资金额","投前估值","投后估值"]:["基金认缴规模","基金实缴规模","已投资金额","返投目标金额（万元）"];
-  return [...fields,"管理平台","出资主体"].map(key=>({key,label:key})).concat(numbers.map(key=>({key,label:key,type:"数值"})),customFields.defs(db,m).filter(f=>["单选","文本","数值"].includes(f.type)),
-   customFields.stageDefs(db,m,section).filter(f=>["单选","文本","数值"].includes(f.type)).map(f=>({...f,label:"本次填报 · "+f.label})));
+  return [...fields,"管理平台","出资主体"].map(key=>({key,label:key})).concat(numbers.map(key=>({key,label:key,type:"数值"})),customFields.defs(db,m).filter(f=>["单选","文本","数值"].includes(f.type)).map(f=>({...f,label:customFields.display(f)})),
+   customFields.stageDefs(db,m,section).filter(f=>["单选","文本","数值"].includes(f.type)).map(f=>({...f,label:"本次填报 · "+customFields.display(f)})));
  }
  function condition(r){
   if(!r.branch)return "通用路径";
@@ -131,8 +131,18 @@ const approvalDesk=(()=>{
   });
   return '<div class="bar"><h3>投资流程</h3><select aria-label="流程模块" id="ap-flow">'+options(modules,selectedModule)+'</select>'+(canEdit()?button("调整阶段顺序","order","", "link")+button("新增阶段","addStage","","primary"):"")+'</div><p>按业务顺序查看各阶段。仅勾选的前置审批会限制提交。直投项目可逐阶段开启审批通过后更新状态。</p><div class="ap-track">'+cards.join("")+'</div>';
  }
+ function versions(id){
+  const current=rules().find(r=>r.id===id);
+  if(!current)throw Error("未找到审批路径");
+  const list=[current,...(db.settings.routeHistory||[]).filter(r=>r.id===id)];
+  const detail=list.map(r=>{
+   const active=(db.notes.daily||[]).filter(t=>t.type==="我的待办"&&t.route?.id===id&&(t.route.version||1)===(r.version||1));
+   return '<section class="cf-record"><h3>V'+(r.version||1)+' · '+esc(r.section)+' · '+(r.enabled?"启用":"停用")+(r===current?"（当前）":"")+'</h3><small>'+esc([r.module,r.updated?.slice(0,10),r.author].filter(Boolean).join(" · "))+'</small><p>'+esc(condition(r))+(money[r.section]?" · "+esc(r.minimum)+" 万元起":"")+'</p><p>'+path(r)+'</p><p>前置阶段　'+esc(r.prior?.join("、")||"无")+'　　必备材料　'+esc(r.documents?.join("、")||"无")+'</p><div>在途 '+active.length+' 项　'+active.map(t=>btn(t.name,"job",t.id,"link")).join("")+'</div></section>';
+  });
+  modal("审批路径版本",'<p>已提交申请依据提交时的版本办理。新版本仅用于后续提交。</p>'+detail.join(""));
+ }
  function screen(){
-  const rows=rules().map(r=>[esc(r.module),esc(r.section),esc(condition(r)),+r.minimum?esc(r.minimum)+" 万元起":money[r.section]?"0 万元起":"不限金额",esc([...(r.prior||[]),...(r.documents||[]).map(x=>"材料 · "+x)].join("、")||"无"),path(r),r.enabled?"启用":"停用",canEdit()?button("试算","simulate",r.id)+button("编辑","edit",r.id)+button(r.enabled?"停用":"启用","toggle",r.id):"只读"]);
+  const rows=rules().map(r=>[esc(r.module),esc(r.section)+"　"+(canEdit()?button("V"+(r.version||1),"versions",r.id):"V"+(r.version||1)),esc(condition(r)),+r.minimum?esc(r.minimum)+" 万元起":money[r.section]?"0 万元起":"不限金额",esc([...(r.prior||[]),...(r.documents||[]).map(x=>"材料 · "+x)].join("、")||"无"),path(r),r.enabled?"启用":"停用",canEdit()?button("试算","simulate",r.id)+button("编辑","edit",r.id)+button(r.enabled?"停用":"启用","toggle",r.id):"只读"]);
   return panel('<div id="ap-diagram">'+diagram()+'</div>')+panel('<div class="bar"><h3>审批路径</h3>'+(canEdit()?button("新增审批路径","edit","","primary"):"")+'</div><p>按金额下限从高到低检查，同档按优先级从高到低匹配，最后检查通用路径。适用分支全部不符且无通用路径时暂停提交。在途申请沿用提交时的路径。</p>'+(!team?'<p>本地演示可切换模拟审批人。团队版使用实际登录账号。</p>':"")+(rows.length?table(["模块","业务","分支条件","适用金额","提交前检查","审批顺序","状态","操作"],rows):'<p>暂无分级审批规则。</p>'));
  }
  let people=[],editing="";
@@ -196,17 +206,18 @@ const approvalDesk=(()=>{
   }
   if(team)await sharedSave("approval-route",body);
   else{
-   const list=db.settings.approvalRoutes??=[],old=list.find(r=>r.id===body.id);
+   const next=structuredClone(db);
+   const list=next.settings.approvalRoutes??=[],old=list.find(r=>r.id===body.id);
+   if(old)(next.settings.routeHistory??=[]).unshift(structuredClone(old));
    if(body.action==="order"){
-    const next=structuredClone(db);(next.settings.stageOrders??={})[body.module]=body.order;
-    localStorage.setItem(storage,JSON.stringify(next));db=next;
-   }else if(body.action==="toggle")old.enabled=body.enabled;
+    (next.settings.stageOrders??={})[body.module]=body.order;
+   }else if(body.action==="toggle"){old.enabled=body.enabled;old.version=(old.version||1)+1;old.updated=day();old.author=actor()}
    else{
     if(list.some(r=>r!==old&&r.module===body.module&&r.section===body.section&&+r.minimum===+body.minimum&&approvalConditions.clashes(r.branch,body.branch)))throw Error("同档条件重复或不同字段优先级相同，请调整路径");
-    const {action,...rule}=body;
-    if(old)Object.assign(old,rule,{enabled:true});else list.push({...rule,id:uid(),enabled:true});
+    const {action,...rule}=body;rule.updated=day();rule.author=actor();
+    if(old)Object.assign(old,rule,{enabled:true,version:(old.version||1)+1});else list.push({...rule,id:uid(),enabled:true,version:1});
    }
-   if(body.action!=="order")await persist();
+   localStorage.setItem(storage,JSON.stringify(next));db=next;
   }
   if(body.module)selectedModule=body.module;
   $("#modal").close();render();notice(body.action==="order"?"阶段顺序已更新":"审批路径已更新");
@@ -223,6 +234,7 @@ const approvalDesk=(()=>{
     if($("#ap-terms").children.length===1)throw Error("至少保留一项条件，或切换为通用路径");
     b.closest(".ap-term").remove();return;
    }
+   if(a==="versions")return versions(id);
    if(a==="form")return customFields.formPanel(selectedModule,id);
    if(a==="addStage")return stageForm();
    if(a==="createStage")return await changeStage(false,$("#ap-stage-name").value.trim());
@@ -265,7 +277,7 @@ const approvalDesk=(()=>{
  async function submit(id,confirming=false){
   const notes=db.notes[rid]||{},item=notes[sub]?.find(r=>r.id===id);
   if(!item)throw Error("未找到申请记录");
-  customFields.validate(db,page,{...item},customFields.stageDefs(db,page,sub));
+  customFields.validate(db,page,{...item},customFields.applicable(customFields.stageDefs(db,page,sub),record()));
   const route=match(page,sub,item);
   if(!route?.observed&&!route?.advanceFrom&&!route?.prior?.length&&!route?.documents?.length)return team?transition("submit",id):stageRecord(id);
   const proof=[],materials=[],checks=[];
@@ -324,6 +336,7 @@ const approvalDesk=(()=>{
   function loadEntries(){
    if(!form)return run();
    const target=objects[+$("#ap-target").value],items=db.notes[target?.id]?.[section]||[],select=$("#ap-entry");
+   $("#ap-values").innerHTML=customFields.inputs(module,{},false,customFields.applicable(formFields,target),false);
    select.innerHTML='<option value="">手动输入</option>'+items.map((n,i)=>'<option value="'+i+'">'+esc((n.事项名称||"未命名")+" · "+(n.状态||"草稿")+" · "+(n.填写时间||n.id))+'</option>').join("");
    select.onchange=()=>{
     const selected=items[select.value];
@@ -359,7 +372,9 @@ const approvalDesk=(()=>{
   const summary=keys.length?'<h3>'+esc(job.subject||job.sub)+(job.submitted?" · 提交时明细":" · 当前档案，历史申请无快照")+'</h3>'+kv(source,keys):"";
   const proof=job.proof?.length?'<h3>提交时的前置依据</h3>'+table(["检查项","事项或归档原件","核验信息"],job.proof.map(x=>[esc(x.category||x.stage),x.file?btn(x.name,"download",x.file,"link"):esc(x.name),x.file?(x.digest?"SHA-256 · "+esc(x.digest.slice(0,16))+"…":"本地材料"):"已通过 · "+esc(x.entry)])):"";
   const transition=route?.advanceFrom?'<p>阶段更新 · '+esc(job.advanceResult||(job.stage==="已退回"?"已退回，未更新":"最终通过后 "+route.advanceFrom+" → "+job.sub))+'</p>':"";
-  return summary+basis(route)+transition+proof+(route?'<h3>审批路径</h3><p>'+path(route)+'</p>'+(open?'<p>第 '+(job.node+1)+' 级待处理 · '+esc(pending(job).join("、"))+'</p>':""):"")+
+  const stamp=job.formSnapshot;
+  const template=stamp?'<p class="cf-stamp">'+esc([stamp.department,...stamp.fields.map(f=>f.label+" V"+f.version)].filter(Boolean).join("　·　"))+'</p>':"";
+  return template+summary+basis(route)+transition+proof+(route?'<h3>审批路径 · V'+(route.version||1)+'</h3><p>'+path(route)+'</p>'+(open?'<p>第 '+(job.node+1)+' 级待处理 · '+esc(pending(job).join("、"))+'</p>':""):"")+
    (votes.length?table(["级次","处理人","结论","意见","时间"],votes.map(v=>[v.node+1,esc(v.actor),v.action==="approve"?"通过":"退回",esc(v.comment||"—"),esc(v.date)])):"")+
    (canReview(job)?(route&&!team?'<label>模拟审批人<select id="ap-as">'+options(pending(job))+'</select></label>':"")+'<label>审批意见'+(route?"（退回时必填）":"")+'<textarea maxlength="1000" id="ap-comment"></textarea></label>':"");
  }

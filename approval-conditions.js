@@ -16,6 +16,11 @@ const approvalConditions=(()=>{
  function matches(c,subject,observed,row={}){
   const missing=[],results=[];
   for(const t of terms(c)){
+   if(t.department){
+    const department=String(subject?.所属部门||"").trim();
+    observed.所属部门={label:"所属部门",value:department};
+    if(department!==t.department){results.push(false);continue}
+   }
    const value=String((t.key.startsWith("sf_")?row:subject)?.[t.key]??"").trim();
    observed[t.key]={label:t.label,value};
    if(!value)missing.push(t.label);
@@ -37,6 +42,7 @@ const approvalConditions=(()=>{
    const numeric=f.type==="数值",op=t.op||"eq";
    if(!Object.hasOwn(labels,op)||(!numeric&&op!=="eq"))throw Error("条件运算符无效");
    const term={key:t.key,value:t.value,op,numeric,label:f.label};
+   if(f.department)term.department=f.department;
    if(numeric){
     const lo=number(t.value);
     if(op==="range"){

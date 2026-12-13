@@ -71,6 +71,7 @@ const cloud = (() => {
    mode.add(new Option("上会材料演示","meeting"));
    mode.add(new Option("经营周报演示","weekly"));
    mode.add(new Option("项目档案演示","archives"));
+   mode.add(new Option("部门表单演示","forms"));
    mode.add(new Option("初筛演示","screening"));
    mode.add(new Option("投决演示","deals"));
    mode.add(new Option("治理演示","governance"));

@@ -21,7 +21,7 @@ const recordGrid=(()=>{
    if(empty(x)||empty(y))return Number(empty(x))-Number(empty(y));
    return (desc?-1:1)*(Number.isFinite(+x)&&Number.isFinite(+y)?+x-Number(y):compare(x,y));
   };
-  return [...rows].sort((a,b)=>(cfg.group&&cmp(a,b,cfg.group))||(cfg.sort&&cmp(a,b,cfg.sort,cfg.desc))||0);
+  return [...customFields.mask(db,page,rows)].sort((a,b)=>(cfg.group&&cmp(a,b,cfg.group))||(cfg.sort&&cmp(a,b,cfg.sort,cfg.desc))||0);
  }
  function view(rows){
   const cfg=get(),ordered=sorted(rows,cfg),start=(number-1)*size;

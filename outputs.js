@@ -43,7 +43,7 @@ function printNote(row,cols){
  const extras=customFields.stageDefs(db,page,sub,true).filter(f=>Object.hasOwn(row,f.key));
  if(extras.length){
   row=customFields.stageValues(page,sub,row,true);
-  cols=[...cols,...extras.map(f=>f.label)];
+  cols=[...cols,...extras.map(customFields.display)];
  }
  const trace=(db.notes.daily||[]).filter(t=>t.objectId===rid&&t.entryId===row.id&&(!t.sub||t.sub===sub));
  return '<div class="printDoc"><small>'+esc(systemName)+' · 业务单据</small><h3>'+esc(sub)+'</h3><p>'+esc(record()?.基金名称||record()?.项目名称||"")+'</p>'+kv(row,cols)+(trace.length?table(["提交人","提交时间","审批人","审批结果","处理时间"],trace.map(t=>[t.person,t.date,t.reviewer,t.stage,t.reviewedAt].map(v=>esc(first(v))))):"")+'</div>';

@@ -90,7 +90,7 @@ const myBoard=(()=>{
   const o=options(c.source);
   if(!o.dims.includes(c.dim)||!o.metrics.includes(c.metric)||!types.includes(c.type))return;
   const rows=c.source===sources[2]?scope.ps:scope.fs.filter(f=>db[c.source].includes(f));
-  return aggregate(rows,c);
+  return aggregate(customFields.mask(db,c.source,rows),c);
  }
  function tile(c,i,scope,n){
   const d=data(c,scope),tools='<div class="mb-tools">'+(i?button("前移","up",i,"link"):"")+(i<n-1?button("后移","down",i,"link"):"")+button("配置","edit",i,"link")+'</div>';

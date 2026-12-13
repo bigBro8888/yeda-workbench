@@ -35,7 +35,9 @@ function workflowSection(){return group==="投资流程"||["退出决策","退�
 function workflowAction(item){
  if(!workflowSection())return "";
  if(sub==="重大风险事项"&&item.状态==="已提交"&&writable())return btn("补办审批","submitStage",item.id,"link");
- if(item.状态==="审批中")return btn("查看待办","work","","link");
+ const job=db.notes.daily?.find(t=>t.entryId===item.id&&t.objectId===rid&&t.sub===sub&&t.module===page);
+ if(item.状态==="审批中")return job?btn("查看待办","job",job.id,"link"):btn("查看待办","work","","link");
+ if(item.状态==="审批通过"&&job)return btn("审批记录","job",job.id,"link");
  if(writable()&&(item.状态==="草稿"||item.状态==="已退回"))return btn("提交审批","submitStage",item.id,"link");
  return "";
 }
@@ -46,7 +48,7 @@ function stageRecord(item,proof=[]){
  let route;
  try{route=approvalDesk.match(page,sub,row)}catch(err){showFailure(err);return}
  if(!route&&db.settings[scope+"开启审批流程"]==="否"){row.状态="审批通过";logs(rid,sub+" · 无需审批");persist();render();notice("已按配置完成提交");return}
- row.状态="审批中";(db.notes.daily??=[]).unshift({...(route?{route:structuredClone(route),node:0,votes:[],proof}:{}),id:uid(),subject:record().基金名称||record().项目名称||rid,submitted:approvalDesk.fields(customFields.stageValues(page,sub,row)),objectId:rid,entryId:item,module:page,group,sub,name:row.事项名称||row.合同名称||row.风险内容||row.用印事项名称||sub,person:"演示用户",stage:"审批中",date:day(),type:"我的待办"});logs(rid,"提交"+sub);persist();render();notice("已提交至本地待办")
+ row.状态="审批中";(db.notes.daily??=[]).unshift({...(route?{route:structuredClone(route),node:0,votes:[],proof}:{}),id:uid(),subject:record().基金名称||record().项目名称||rid,formSnapshot:customFields.stamp(db,page,sub,record()),submitted:approvalDesk.fields(customFields.stageValues(page,sub,row)),objectId:rid,entryId:item,module:page,group,sub,name:row.事项名称||row.合同名称||row.风险内容||row.用印事项名称||sub,person:"演示用户",stage:"审批中",date:day(),type:"我的待办"});logs(rid,"提交"+sub);persist();render();notice("已提交至本地待办")
 }
 function reviewStage(item,accept){
  const job=db.notes.daily?.find(n=>n.id===item&&n.type==="我的待办");if(!job)return;

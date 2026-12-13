@@ -326,7 +326,7 @@ function records(){
  if(page==="市值统计")return db.股票列表.map(r=>({...r,投资经理:r.数据维护人,"股价（元/人民币）":r.当前股价,"当前持仓（股）":r.持仓股数,"期末市值（亿元/人民币）":((+r.当前股价||0)*(+r.持仓股数||0)/1e8).toFixed(6)}));
  return db[page]||[];
 }
-function visibleRows(){return records().filter(r=>(!query||Object.entries(r).some(([k,v])=>(!k.startsWith("cf_")||customFields.defs(db,page).some(f=>f.key===k))&&String(v).includes(query)))&&(!filter||Object.values(r).some(v=>String(v)===filter))&&Object.entries(facets).every(([k,v])=>facetMatches(r,k,v))&&(!proj()||!post||inPostInvestment(r.项目状态)))}
+function visibleRows(){return records().filter(r=>(!query||Object.entries(r).some(([k,v])=>(!k.startsWith("cf_")||customFields.defs(db,page).some(f=>f.key===k&&customFields.applies(f,r)))&&String(v).includes(query)))&&(!filter||Object.values(r).some(v=>String(v)===filter))&&Object.entries(facets).every(([k,v])=>facetMatches(r,k,v))&&(!proj()||!post||inPostInvestment(r.项目状态)))}
 const readonly=()=>Boolean(reportSource[page])||["基金现金流","项目现金流","管理费缴费通知","市值统计","股票变动","项目跟进管理"].includes(page);
 function toolbar(){
  const keyword=fund()?"基金名称":proj()?"项目名称/企业名称":page==="资源池"||page==="企业库"?"企业名称/企业简称":keyfield();
@@ -367,7 +367,7 @@ function detailPage(r){const tree=currentGroups();if(!Object.hasOwn(tree,group))
  if(fund()&&group==="基金投资情况"&&sub==="权益变更")return header+equityHistory.view();
  if(proj()&&group==="项目协同")return header+projectSpace.view(r);
  if(!sub)return header+recordView.overview(r);
- const formFields=customFields.stageDefs(db,page,sub);
+ const formFields=customFields.applicable(customFields.stageDefs(db,page,sub),r);
  const originalRows=db.notes[rid]?.[sub]||[],allNotes=fund()&&sub==="基金管理费"&&!scopedReader()?feeDesk.display(r,originalRows):originalRows,rows=allNotes.filter(n=>!query||Object.values(customFields.stageValues(page,sub,n)).some(v=>String(v).includes(query))),cols=(subFields[sub]||"事项名称 状态 填写人 填写时间 备注").split(" ");
  if(fund()&&["已投子基金信息","已投项目信息"].includes(sub))cols.splice(1,0,"权益比例（%）");
  cols.push(...formFields.map(f=>f.key));
@@ -450,7 +450,7 @@ function modal(name,body,save=false,back=""){
  }
 }
 function editor(mode,r={}){
- const forms={follow:fields.项目跟进管理.split(" "),stock:["发生日期","操作类型","直接持股主体股数变化量（股）","交易方式","原币币种"],admit:["项目名称","项目经理","拟投资金额","出资主体","管理平台"],note:(subFields[sub]||"事项名称 状态 填写人 填写时间 备注").split(" ")};
+ const forms={follow:fields.项目跟进管理.split(" "),stock:["发生日期","操作类型","直接持股主体股数变化量（股）","交易方式","原币币种"],admit:["项目名称","所属部门","项目经理","拟投资金额","出资主体","管理平台"],note:(subFields[sub]||"事项名称 状态 填写人 填写时间 备注").split(" ")};
  const keys=(mode==="editChange"?forms.stock:forms[mode])||(fund()?fundFields:["资源池","企业库"].includes(page)?enterpriseFields:(fields[page]||"名称").split(" "));
 
  let initial={...r};
@@ -460,7 +460,8 @@ function editor(mode,r={}){
  if(!team&&mode==="note"&&workflowSection()&&db.settings[(proj()?"直投项目":page)+"开启审批流程"]==="否"&&!r.id&&!db.settings.approvalRoutes?.some(x=>x.enabled&&x.module===page&&x.section===sub))initial.状态=db.settings[(proj()?"直投项目":page)+"不开启流程时默认提交状态"]||"草稿";
  if(mode==="new")initial={基金注册状态:"已注册",基金状态:fundStages[0],所属部门:"股权投资部",所属小组:"基金组",基金经理:actor(),录入人:actor(),录入时间:day(),填写时间:day(),填写人:actor()};
  formState={mode,id:r.id||"",keys};const must=mode==="note"?(sub==="重大风险事项"?["风险级别","风险内容","发生日期"]:[keys[0]]):mode==="stock"||mode==="editChange"?["发生日期","操作类型",stockDelta]:fund()?["基金名称","基金简称","基金状态","基金类型","基金经理"]:["资源池","企业库"].includes(page)&&["new","edit"].includes(mode)?["企业全称","企业简称"]:[keys[0]];
- modal(({follow:"添加跟进记录",stock:"权益变更",editChange:"编辑股票变动",admit:"入库申请",note:sub,new:fund()?"新增基金":page==="资源池"?"新增资源池企业":"新增"+page,edit:"编辑"+page})[mode],(mode==="new"&&proj()?committeeDesk.upload():"")+'<div class="fields">'+(mode==="note"?investor.extra(sub,r):"")+keys.map(k=>mode==="note"&&sub==="项目持仓估值"&&k==="项目名称"?'<input type="hidden" name="项目名称" value="'+esc(initial[k]||"")+'">':mode==="note"&&sub==="项目持仓估值"&&k==="估值基准日"?'<label>估值基准日 *<input type="date" name="估值基准日" required max="'+day()+'" value="'+esc(initial[k]||"")+'"></label>':mode==="note"&&workflowSection()&&k==="状态"?'<label>状态<input name="状态" value="'+esc(initial[k]||"草稿")+'" readonly></label>':input(k,initial[k],mode==="note"&&sub==="现金流"&&k==="业务类型"?[...new Set(["缴款通知","基金分配","项目回款","基金管理费","注资缴款","其他",initial[k]].filter(Boolean))]:null,must.includes(k)||(mode==="note"&&["集团出资权益","受托管理"].includes(sub)&&k!=="失效日期"))).join("")+(mode==="note"?customFields.inputs(page,initial,false,customFields.stageDefs(db,page,sub)):"")+(["new","edit","admit"].includes(mode)?customFields.inputs(mode==="admit"?"直投项目管理":page,initial):"")+'</div>' +((mode==="new"||mode==="edit")&&["资源池","企业库"].includes(page)?structures(initial,true):""),true);
+ modal(({follow:"添加跟进记录",stock:"权益变更",editChange:"编辑股票变动",admit:"入库申请",note:sub,new:fund()?"新增基金":page==="资源池"?"新增资源池企业":"新增"+page,edit:"编辑"+page})[mode],(mode==="new"&&proj()?committeeDesk.upload():"")+'<div class="fields">'+(mode==="note"?investor.extra(sub,r):"")+keys.map(k=>mode==="note"&&sub==="项目持仓估值"&&k==="项目名称"?'<input type="hidden" name="项目名称" value="'+esc(initial[k]||"")+'">':mode==="note"&&sub==="项目持仓估值"&&k==="估值基准日"?'<label>估值基准日 *<input type="date" name="估值基准日" required max="'+day()+'" value="'+esc(initial[k]||"")+'"></label>':mode==="note"&&workflowSection()&&k==="状态"?'<label>状态<input name="状态" value="'+esc(initial[k]||"草稿")+'" readonly></label>':input(k,initial[k],mode==="note"&&sub==="现金流"&&k==="业务类型"?[...new Set(["缴款通知","基金分配","项目回款","基金管理费","注资缴款","其他",initial[k]].filter(Boolean))]:null,must.includes(k)||(mode==="note"&&["集团出资权益","受托管理"].includes(sub)&&k!=="失效日期"))).join("")+(mode==="note"?customFields.inputs(page,initial,false,customFields.applicable(customFields.stageDefs(db,page,sub),record())):"")+(["new","edit","admit"].includes(mode)?customFields.inputs(mode==="admit"?"直投项目管理":page,initial):"")+'</div>' +((mode==="new"||mode==="edit")&&["资源池","企业库"].includes(page)?structures(initial,true):""),true);
+ if(["new","edit","admit"].includes(mode))customFields.bindDepartment($("#dialogForm"),mode==="admit"?"直投项目管理":page);
 }
 function logs(id,what){db.notes[id]??={};(db.notes[id].变更记录??=[]).unshift({操作:what,填写人:actor(),填写时间:day()})}
 function saveForm(v){
@@ -511,7 +512,7 @@ function saveForm(v){
    if(existing.find(n=>n.id===id)?.计提)throw Error("自动计提单请按原依据核对，草稿可删除后重算");
    if(existing.some(n=>n.id!==id&&n.缴付期间&&(n.缴付期间===v.缴付期间||q!=null&&quarterly.index(n.缴付期间)===q)))throw Error("此基金已登记该期间管理费");
   }
-  if(id&&sub==="协议签订"&&clauseBook.all(db,rid).some(t=>t.contract===id&&t.name!==v.合同名称))throw Error("已关联投资条款，不能改名");investor.validate(v,id);customFields.validate(db,page,v,customFields.stageDefs(db,page,sub));db.notes[rid]??={};const items=db.notes[rid][sub]??=[];const item=items.find(x=>x.id===id);if(item?.募资来源&&["投资人名称","认缴金额（万元）","投资角色"].some(k=>String(item[k])!==String(v[k])))throw Error("签约名称、角色与认缴金额不可修改");if(item)Object.assign(item,v);else items.unshift({...v,id:uid()});if(sub==="项目跟进"){const entry=item||items[0],global=db.项目跟进管理.find(n=>n.id===entry.id);if(global)Object.assign(global,v);else db.项目跟进管理.unshift({...entry,企业全称:record().企业全称,projectId:rid})}logs(rid,"更新"+sub)}
+  if(id&&sub==="协议签订"&&clauseBook.all(db,rid).some(t=>t.contract===id&&t.name!==v.合同名称))throw Error("已关联投资条款，不能改名");investor.validate(v,id);customFields.validate(db,page,v,customFields.applicable(customFields.stageDefs(db,page,sub),record()));db.notes[rid]??={};const items=db.notes[rid][sub]??=[];const item=items.find(x=>x.id===id);if(item?.募资来源&&["投资人名称","认缴金额（万元）","投资角色"].some(k=>String(item[k])!==String(v[k])))throw Error("签约名称、角色与认缴金额不可修改");if(item)Object.assign(item,v);else items.unshift({...v,id:uid()});if(sub==="项目跟进"){const entry=item||items[0],global=db.项目跟进管理.find(n=>n.id===entry.id);if(global)Object.assign(global,v);else db.项目跟进管理.unshift({...entry,企业全称:record().企业全称,projectId:rid})}logs(rid,"更新"+sub)}
 }
 function download(blob,name){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
 function exportRows(){const schema=reportSource[page]?ledgerColumns(ledgerSchema()):null,cols=schema?["序号",...schema.map(c=>c.key)]:fields[page].split(" ");const cell=s=>{let v=String(s??"");if(/^[=+@-]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"'};download(new Blob(["\ufeff"+[cols,...visibleRows().map((r,i)=>schema?[i+1,...schema.map(c=>ledgerValue(r,c))]:cols.map(k=>r[k]))].map(row=>row.map(cell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"}),page+".csv")}

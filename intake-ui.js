@@ -101,17 +101,6 @@ const intakeDesk=(()=>{
   return '<p>项目流水 · 投资付款 '+totals[0]+'，退出回款 '+totals[1]+'，现金分红 '+totals[2]+'，净流入 '+totals[3]+' 万元</p>'+
    table(["企业","信用代码","日期","类型","金额（万元）","凭证编号"],rows.map(x=>[esc(x.name),esc(x.code||"—"),esc(x.date),esc(x.type),esc(x.amount),esc(x.ref||"来源机构保留")]));
  }
- function positionTable(list){
-  return table(["季末直投企业","信用代码","累计已投（万元）","权益比例（%）"],list.map(x=>[esc(x.name),esc(x.code||"—"),esc(x.cost),esc(x.share)]));
- }
- function positionOption(t){
-  if(t.kind!=="子基金"||t.exchange||!db.自管基金.some(f=>f.id===t.target))return "";
-  try{
-   const list=intakeCore.positions(db,t,day());
-   return '<details><summary>季末直投持仓 · '+list.length+' 家（选填）</summary>'+positionTable(list)+
-    '<label><input id="in-positions" type="checkbox"> 将以上明细随本期报送提交审核。审核通过后，已获本期持仓授权的机构可读取。</label></details>';
-  }catch(e){return '<p>未附季末持仓 · '+esc(e.message)+'</p>'}
- }
  function versions(t){
   const list=t.submissions||[];
   return list.map((v,i)=>{
@@ -119,7 +108,7 @@ const intakeDesk=(()=>{
    const changed=old?[...new Set([...Object.keys(old),...Object.keys(v.values)])].filter(k=>String(old[k]??"")!==String(v.values[k]??"")):[];
    const files=v.files.map(f=>btn("下载原件 · "+f.name,"download",f.id,"link")).join("")||"未附原件";
    const diff=old?(changed.length?table(["修订项","上次","本次"],changed.map(k=>[esc(indicatorDesk.name(t,k)),esc(old[k]??"—"),esc(v.values[k]??"—")])):"填报值未变化"):"";
-   return '<details '+(i===list.length-1?'open':'')+'><summary>'+esc(["第 "+(i+1)+" 版",v.date,v.actor,v.reason?"已退回":v.approved?"已入账":"待审核"].filter(Boolean).join(" · "))+'</summary><p>'+files+'</p>'+(v.positions?positionTable(v.positions):'')+(v.flows?flowTable(v.flows):'')+diff+
+   return '<details '+(i===list.length-1?'open':'')+'><summary>'+esc(["第 "+(i+1)+" 版",v.date,v.actor,v.reason?"已退回":v.approved?"已入账":"待审核"].filter(Boolean).join(" · "))+'</summary><p>'+files+'</p>'+positionReview.version(t,v)+(v.flows?flowTable(v.flows):'')+diff+
     indicatorDesk.comments(t,v.corrections)+(v.reason?'<p>'+esc((v.reviewer||"审核人")+" 退回 · "+v.reason)+'</p>':"")+
     (i<list.length-1?table(["历史填报项","原值"],Object.entries(v.values).map(([k,x])=>[esc(indicatorDesk.name(t,k)),esc(x)])):"")+'</details>';
   }).reverse().join("");
@@ -237,7 +226,7 @@ const intakeDesk=(()=>{
   const list=table(["方向","机构","本地基金","授权范围","最近检查","操作"],items.map(x=>[
    x.direction,esc(x.peer),esc(x.name),esc([x.source,x.first+" 至 "+x.last,"估值",x.positions?"季度持仓":"",x.flows?"项目流水":""].filter(Boolean).join(" · "))+
    (x.direction==="授权"&&x.active?'<p>授权编号 <code>'+esc(x.id)+'</code></p>':""),
-   esc([x.checked,x.result].filter(Boolean).join(" ")),x.active?(x.direction==="接收"?button("立即同步","linkSync",x.id):"")+button("停用","linkStop",x.id):"已停用"]));
+   esc([x.checked,x.result].filter(Boolean).join(" ")),(x.active?(x.direction==="接收"?button("立即同步","linkSync",x.id):"")+button("停用","linkStop",x.id):"已停用")+button("查看记录","linkHistory",x.id)]));
   modal("机构互联",(message?'<p role="status">'+esc(message)+'</p>':"")+
    (peers.length?'<label>合作机构 <select id="in-peer">'+options+'</select></label>'+
     '<details><summary>授权对方读取自管基金</summary><p>授权季度内，合作机构可读取经审核、与底稿一致的净资产、损益、收入及税费，包含后续入账的数据。附件与人员不共享。</p><label><input type="checkbox" id="in-sharePositions"> 同时授权读取经审核附送的季末直投持仓（企业名称、信用代码、累计投资金额、权益比例）</label><label><input type="checkbox" id="in-shareFlows"> 同时授权读取季度项目流水（企业、信用代码、日期、类型、金额）</label>'+
@@ -247,6 +236,11 @@ const intakeDesk=(()=>{
  }
  async function linkAction(a,id){
   if(a==="links")return links();
+  if(a==="linkHistory"){
+   const {items}=await exchange({action:"history",id});
+   return modal("机构互联记录",button("‹ 返回机构互联","links")+'<p>最近 200 条授权、读取和同步变更记录。停用后保留既有档案。</p>'+
+    table(["时间","经办人或机构","操作"],items.map(x=>[esc(x.at),esc(x.actor),esc(x.event)])));
+  }
   if(a==="linkStop"){
    if(!confirm("停用后将停止这条连接。已接收的记录会保留。"))return;
    await exchange({action:"stop",id});return links("已停用");
@@ -270,7 +264,7 @@ const intakeDesk=(()=>{
   await exchange({action:"subscribe",peer,remote,fund,...info});return links("已订阅，可立即同步或等待下次检查。");
  }
  async function action(a,id){
-  if(["links","linkGrant","linkSubscribe","linkSync","linkStop"].includes(a))return linkAction(a,id);
+  if(["links","linkHistory","linkGrant","linkSubscribe","linkSync","linkStop"].includes(a))return linkAction(a,id);
   if(a==="resolve")return resolve(id);
   if(a==="riskAssign")return mutation({action:a,id,owner:val("owner"),due:val("deadline"),reason:val("instruction")});
   if(a==="riskReturn"||a==="riskApprove")return mutation({action:a,id,reason:val("reason")});
@@ -293,7 +287,7 @@ const intakeDesk=(()=>{
   const op=(text,key)=>button(text,key,id,"primary");
   const reason='<label>处理意见<textarea id="in-reason" maxlength="500"></textarea></label>';
   if(a==="view")return modal("任务详情",details(t)+(t.risk?button("查看风险处置","resolve",id):"")+(["待填报","已退回"].includes(t.status)?button("取消本次任务","cancel",id):""));
-  if(a==="review")return modal("审核报送",details(t)+indicatorDesk.review(t)+reason+button("退回修改","reject",id)+op("确认审核并入账","approve"));
+  if(a==="review")return modal("审核报送",details(t)+positionReview.reviewNote(t)+indicatorDesk.review(t)+reason+button("退回修改","reject",id)+op("确认审核并入账","approve"));
 
   if(a==="reminder")return modal("催办记录",'<p>请在联系填报人后登记。系统不会代发消息。</p><textarea readonly>'+esc(t.name+"，请于 "+t.due+" 前提交 "+t.period+" 经营数据。")+'</textarea>'+op("已催办，登记日期","remind"));
   if(a==="link")return modal("外部填报授权",'<p>持链接者可查看本任务的填报内容并提交一次。重新生成后原链接失效。请通过可信渠道交给指定填报人。</p>'+button("撤销现有链接","revoke",id)+op("生成新链接","issue"));
@@ -301,7 +295,7 @@ const intakeDesk=(()=>{
    const res=await teamRequest("intake",{action:a,id,revision:team.revision});
    return modal("外部填报授权",res.token?'<p>请复制保存，关闭后无法再次查看。跨设备访问需要可访问的团队服务地址。</p><textarea readonly>'+esc(location.origin+"/fill#"+res.token)+'</textarea>':"链接已撤销");
   }
-  if(a==="form"){modal("填报 · "+t.period,'<p>'+esc(t.name)+' · 金额单位为人民币万元，人数单位为人</p>'+(t.reason?'<p>退回原因 · '+esc(t.reason)+'</p>':"")+indicatorDesk.inputs(t)+flowEditor(t)+positionOption(t)+'<label>本次原件（选填，PDF、XLSX、PNG、JPG，限 8 MB，重报请重新选择）<input id="intakeEvidence" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+op("提交审核","submit"));
+  if(a==="form"){modal("填报 · "+t.period,'<p>'+esc(t.name)+' · 金额单位为人民币万元，人数单位为人</p>'+(t.reason?'<p>退回原因 · '+esc(t.reason)+'</p>':"")+indicatorDesk.inputs(t)+flowEditor(t)+positionReview.option(t)+'<label>本次原件（选填，PDF、XLSX、PNG、JPG，限 8 MB，重报请重新选择）<input id="intakeEvidence" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+op("提交审核","submit"));
    intakeReader.mount($("#intakeEvidence"),t);return;
   }
   if(a==="submit"){
@@ -309,6 +303,10 @@ const intakeDesk=(()=>{
    const flows=[...document.querySelectorAll("#in-flowRows [data-flow-row]")].map(row=>Object.fromEntries([...row.querySelectorAll("[data-f]")].map(el=>[el.dataset.f,el.value])));
    if(flows.length){intakeCore.projectFlows(db,t,flows,day());body.flows=flows}
    body.attachPositions=!!$("#in-positions")?.checked;
+   if(body.attachPositions){
+    body.positionState=$("#in-positions").dataset.state;
+    body.positionReason=$("#in-position-note").value;
+   }else if($("#in-position-note")?.value.trim())throw Error("请确认附送本期持仓，或清空内部持仓说明");
    intakeCore.taskValues(t,body.values);
    if(!file)return mutation(body);
    const upload=await intakeCore.evidence(file);
@@ -318,7 +316,7 @@ const intakeDesk=(()=>{
    return mutation({...body,files:[{id:key,name:file.name,size:file.size}]});
   }
   if(a==="cancel"&&!confirm("确认取消任务并使链接失效？"))return;
-  return mutation({action:a,id,...(a==="reject"?{reason:val("reason"),corrections:indicatorDesk.corrections()}:{})});
+  return mutation({action:a,id,...(a==="approve"&&$("#pr-opinion")?{positionReview:$("#pr-opinion").value}:{}),...(a==="reject"?{reason:val("reason"),corrections:indicatorDesk.corrections()}:{})});
  }
  document.addEventListener("click",async e=>{
   const el=e.target.closest('[data-a^="inbox-"]');if(!el||el.disabled)return;

@@ -321,7 +321,9 @@ const demoData=(()=>{
     const t={id,target:r.id,period,manager:r.基金经理,submitter:r.基金经理,name:r.基金名称,kind:"子基金",status:"已完成",values,files:[],due:shift(end(period),25),history:[{label:"提交",actor:r.基金经理,date},{label:"审核入账",actor:"风控专员",date}]};
     const filing={actor:r.基金经理,date,values,approved:true,reviewer:"风控专员",reviewDate:date,files:[]};
     if(d.自管基金.includes(r)){
-     if(n.已投项目信息.some(x=>!x.失效日期||x.失效日期>end(period)))filing.positions=intakeCore.positions(d,t,date);
+     const check=intakeCore.positionAudit(d,t,date);
+     filing.positions=check.rows;
+     filing.positionCheck={base:structuredClone(check.base),state:check.delta.state,reason:check.rows.length?"已与本季投资台账逐项复核。":"本季两家企业完成退出，季末无直投持仓。"};
      if(period==="2026Q3"){
       const flows=n.已投项目信息.map(x=>({date:"2026-09-10",type:x.项目状态.includes("退出")?"退出回款":"现金分红",project:x.关联档案,amount:String(x["累计已退出金额（万元）"]),ref:"DEMO-"+r.基金编号+"-"+x.关联档案}));
       filing.flows=intakeCore.projectFlows(d,t,flows,date);
@@ -366,6 +368,31 @@ const demoData=(()=>{
   });
   d.settings.approvalRoutes=["自管基金","参股基金","直投项目管理"].map((module,i)=>({id:"route-"+i,module,section:i===2?"项目立项":"基金立项",minimum:0,prior:[],documents:[],nodes:[{mode:"any",members:["风控专员"]},{mode:"all",members:["投资总监","财务负责人"]}],enabled:true,updated:"2026-10-08"}));
   d.settings.reportTemplates=Object.keys(ledgerLayout).map((report,i)=>({id:"tpl-"+i,name:report.replace("报表","摘要"),report,keys:ledgerColumns(ledgerSchema(report)).slice(0,8).map(c=>c.key)}));
+ }
+ function collectionExamples(d){
+  // A separate exercise with incomplete submissions. Never change existing archives.
+  const q="2026Q3";
+  const tasks=d.settings.intake;
+  for(const [fund,stage] of [[d.自管基金[2],"已退回"],[d.自管基金[5],"待填报"],[d.参股基金[0],"待审核"]]){
+   const n=d.notes[fund.id],entry=n.基金估值.find(x=>x.定期估值季度===q);
+   n.基金估值=n.基金估值.filter(x=>x!==entry);
+   n.定期报告=n.定期报告.filter(x=>x.任务编号!=="filing-"+fund.id+q);
+   const task=tasks.find(x=>x.target===fund.id&&x.period===q);
+   if(task){
+    const reason="请在持仓说明中补充与上季核对的依据。",v=task.submissions.at(-1);
+    task.status=stage;task.reason=reason;delete task.reviewer;
+    v.approved=false;v.reason=reason;
+    task.history.at(-1).label="退回 · "+reason;
+   }else{
+    const t={id:"sample-q3-"+fund.id,target:fund.id,kind:"子基金",name:fund.基金名称,manager:fund.基金经理,period:q,status:stage,due:"2026-10-25",history:[{actor:fund.基金经理,date:"2026-10-01",label:"创建任务"}]};
+    if(stage==="待审核"){
+     t.values=intakeCore.parse("子基金",entry);t.submitter=t.manager;
+     t.submissions=[{actor:t.manager,date:"2026-10-22",values:t.values,files:[]}];
+     t.history.push({actor:t.manager,date:"2026-10-22",label:"提交报送"});
+    }
+    tasks.push(t);
+   }
+  }
  }
  function indicatorSamples(d){
   // Values and definitions are fictional and only belong to newly created demos.
@@ -417,6 +444,7 @@ const demoData=(()=>{
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
+  if(mode==="indicators")collectionExamples(d);
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
   return d;
  }

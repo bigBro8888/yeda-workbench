@@ -389,8 +389,68 @@ const intakeCore=(()=>{
    };
    list.push({name,code,cost:amount("累计已投金额（万元）",1e12),share:amount("权益比例（%）",100)});
   }
-  check(list.length>0&&list.length<=500,"可附 1 至 500 家季末直投企业");
+  check(list.length<=500,"可附最多 500 家季末直投企业");
   return list;
+ }
+ // An omitted schedule is not a zero balance. Only compare approved, booked periods.
+ function positionBase(db,t){
+  const period=quarterCode(quarterNo(t.period)-1);
+  const tasks=(db.settings.intake||[]).filter(r=>r.kind==="子基金"&&r.target===t.target&&r.period===period&&r.status!=="已取消");
+  const old=tasks[0],v=old?.submissions?.at(-1);
+  if(tasks.length!==1||old.status!=="已完成"||!v?.approved||!Array.isArray(v.positions))return null;
+  if((old.exchange?.link||"")!==(t.exchange?.link||""))return null;
+  const entries=(db.notes[t.target]?.基金估值||[]).filter(r=>sameQuarter(r.定期估值季度,period));
+  if(entries.length!==1||entries[0].任务编号!==old.id||!old.values?.["期末净资产（万元）"])return null;
+  if(!fields("子基金").every(k=>[entries[0],v.values].every(x=>(x?.[k]??"")===(old.values[k]??""))))return null;
+  return {period,id:old.id,rows:v.positions};
+ }
+ // Decimal strings in the position protocol allow ten fractional digits.
+ const units=v=>{
+  const [whole,decimal=""]=String(v).split(".");
+  return BigInt(whole+decimal.padEnd(10,"0"));
+ };
+ const formatUnits=n=>{
+  const s=(n<0n?-n:n).toString().padStart(11,"0");
+  return (n<0n?"-":"")+s.slice(0,-10)+(s.endsWith("0000000000")?"":"."+s.slice(-10).replace(/0+$/,""));
+ };
+ function deltaPositions(before,after){
+  if(!Array.isArray(after))return {state:"未披露",rows:[]};
+  const prior=Array.isArray(before),key=x=>x.code?"code:"+x.code:"name:"+x.name;
+  const old=new Map((before||[]).map(x=>[key(x),x])),now=new Map(after.map(x=>[key(x),x]));
+  const sum=list=>list.reduce((s,x)=>s+units(x.cost),0n);
+  let entered=0n,left=0n,adjusted=0n;
+  const rows=[...new Set([...now.keys(),...old.keys()])].map(k=>{
+   const a=old.get(k),b=now.get(k),diff=units(b?.cost||0)-units(a?.cost||0),tags=[];
+   if(!prior)tags.push("本期披露");
+   else if(!a){tags.push("新增");entered+=diff}
+   else if(!b){tags.push("移出");left-=diff}
+   else{
+    if(diff!==0n)tags.push(diff>0n?"已投增加":"已投减少");
+    if(units(a.share)!==units(b.share))tags.push("权益变化");
+    if(a.name!==b.name)tags.push("更名");
+    adjusted+=diff;
+   }
+   return {a,b,label:tags.join("、")||"不变",delta:prior?formatUnits(diff):null,byName:!(b||a).code};
+  });
+  const changes=rows.filter(r=>r.label!=="不变").length;
+  const state=!after.length?"已确认空仓":!prior?"无上季可比持仓":changes?"持仓有变化":"持仓无变化";
+  return {state,rows,changes:prior?changes:null,opening:prior?formatUnits(sum(before)):null,entered:prior?formatUnits(entered):null,
+   adjusted:prior?formatUnits(adjusted):null,left:prior?formatUnits(left):null,closing:formatUnits(sum(after))};
+ }
+ function positionAudit(db,t,today){
+  const rows=positions(db,t,today),base=positionBase(db,t);
+  const delta=deltaPositions(base?.rows,rows);
+  return {rows,base,delta};
+ }
+ function approveBasis(db,t,today){
+  const v=t.submissions?.at(-1);
+  if(!v||t.kind!=="子基金"||t.exchange)return;
+  if(v.positionCheck){
+   const a=positionAudit(db,t,today);
+   check(JSON.stringify(a.rows)===JSON.stringify(v.positions)&&JSON.stringify(a.base)===JSON.stringify(v.positionCheck.base),
+    "季末持仓或上季底稿已变化，请退回后重新确认");
+  }
+  if(v.flows?.length)check(JSON.stringify(projectFlows(db,t,v.flows,today))===JSON.stringify(v.flows),"流水关联档案已变化，请退回核实");
  }
  function apply(db,b,user,today,id){
   if(b.action==="indicatorSave")return configure(db,b,user,today,id);
@@ -557,7 +617,12 @@ const intakeCore=(()=>{
    }
    if(b.attachPositions===true){
     check(writer,"仅内部人员可附持仓");
-    submission.positions=positions(db,t,today);
+    const a=positionAudit(db,t,today);
+    if(b.positionState!==undefined||!a.rows.length)check(b.positionState===a.delta.state,"请确认本季持仓状态后提交");
+    const reason=b.positionReason??"";
+    check(typeof reason==="string"&&reason.length<=500,"持仓说明最多 500 字");
+    submission.positions=a.rows;
+    submission.positionCheck={base:structuredClone(a.base),state:a.delta.state,reason:reason.trim()};
    }
    (t.submissions??=[]).push(submission);
   }else if(action==="remind"||action==="cancel"){
@@ -574,6 +639,11 @@ const intakeCore=(()=>{
     t.reason=reason;t.status="已退回";
    }else{
     check(action==="approve","操作无效");
+    approveBasis(db,t,today);
+    if(t.kind==="子基金"&&t.submissions?.length&&b.positionReview!==undefined){
+     check(typeof b.positionReview==="string"&&b.positionReview.length<=500,"复核意见最多 500 字");
+     if(b.positionReview.trim())t.submissions.at(-1).positionReview=b.positionReview.trim();
+    }
     const company=t.kind==="企业",v=Object.fromEntries(Object.entries(t.values).filter(([k])=>!k.startsWith("kpi_"))),year=t.period.slice(0,4),term=qName(t.period).split(" ")[1];
     check((company?db.直投项目管理:[...db.自管基金,...db.参股基金]).some(r=>r.id===t.target),"主体档案已删除");
     const n=db.notes[t.target]??={},entry={id,任务编号:t.id,填写人:t.submitter,填写时间:today,...v,files:t.files||[]};
@@ -615,6 +685,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {taskValues,schemaFor,snapshot,existing,riskAt,costAt,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {positionBase,positionAudit,deltaPositions,taskValues,schemaFor,snapshot,existing,riskAt,costAt,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

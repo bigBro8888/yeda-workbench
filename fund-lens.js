@@ -274,7 +274,7 @@ const fundLens=(()=>{
    const filing=t.submissions?.at(-1);
    const positions=verified&&filing?.approved&&Array.isArray(filing.positions)?filing.positions:[];
    const flows=verified&&filing?.approved&&Array.isArray(filing.flows)?filing.flows:[];
-   const item={t,positions,flows,entry:verified?entry:null,status:verified?"已入账":t.status==="已完成"?"底稿待核对":t.status};
+   const item={t,positions,disclosed:!!(verified&&filing?.approved&&Array.isArray(filing.positions)),flows,entry:verified?entry:null,status:verified?"已入账":t.status==="已完成"?"底稿待核对":t.status};
    f.byQuarter.set(t.period,f.byQuarter.has(t.period)?{status:"重复任务待核对"}:item);
   }
   const period=report||periods.has(selected)?selected:quarterCode(latest),prev=quarterCode(quarterNo(period)-1);
@@ -301,7 +301,7 @@ const fundLens=(()=>{
    }
   }
   for(const {fund,current} of list){
-   if(!current?.positions?.length)continue;
+   if(!current?.disclosed)continue;
    reported.add(fund.id);
    for(const x of current.positions)add(fund,x,"审核报送");
   }
@@ -324,7 +324,7 @@ const fundLens=(()=>{
    possible.push(items);
   }
   matches.sort((a,b)=>b.funds-a.funds||(b.total??-1)-(a.total??-1));
-  return {end,matches,possible,covered:count(entries),missing:entries.filter(i=>!i.code).length,reported:reported.size};
+  return {end,matches,possible,covered:new Set([...reported,...entries.map(x=>x.fund.id)]).size,missing:entries.filter(i=>!i.code).length,reported:reported.size};
  }
  function overlapView(d,root,period,cut=""){
   const {end,matches,possible,covered,missing,reported}=overlap(d,root,period,cut);
@@ -333,7 +333,7 @@ const fundLens=(()=>{
    esc(x.title),esc(code),label(x),x.source,fmt(x.cost),i?"—":duplicate?"同基金重复待核对":total===null?"成本待核对":fmt(total)+"（"+funds+" 支）"
   ]));
   const clues=possible.flatMap((items,i)=>items.map(x=>[i+1,esc(x.title),esc(x.code||"缺失或格式异常"),label(x),x.source]));
-  return '<p class="qr-call" data-overlap-summary>跨基金重复投资核对 · '+end+' 季末，覆盖 '+covered+' 支有持仓明细的基金，其中 '+reported+' 支采用审核报送。跨基金同码企业 '+matches.length+' 家，近似名称待核对 '+possible.length+' 组，缺有效格式代码 '+missing+' 条。</p>'+
+  return '<p class="qr-call" data-overlap-summary>跨基金重复投资核对 · '+end+' 季末，覆盖 '+covered+' 支有持仓记录或确认空仓的基金，其中 '+reported+' 支采用审核报送。跨基金同码企业 '+matches.length+' 家，近似名称待核对 '+possible.length+' 组，缺有效格式代码 '+missing+' 条。</p>'+
    (lines.length?table(["企业","统一社会信用代码","投资基金","来源","累计已投（万元）","同码合计（万元）"],lines):"")+
    (clues.length?table(["待核组","近似名称","信用代码","投资基金","来源"],clues):"")+
    '<p class="fl-note" data-overlap-end>按季末有效关系核对，本基金与各级子基金按实际投资主体计数。子基金优先采用已审核随报持仓，未附时使用本地季末台账。合计为各基金全额投入，不计为母基金穿透成本。信用代码仅核对格式，名称相近不合并。</p>';
@@ -356,7 +356,7 @@ const fundLens=(()=>{
    const more='<details><summary>'+paths.length+' 条路径</summary>'+paths.map(p=>'<p>'+esc(p)+'</p>').join("")+'</details>';
    const source=entry?'<details><summary>'+esc(entry.填写时间||"入账明细")+'</summary>'+metrics.map(k=>'<p>'+esc(k)+'　'+(entry[k]==null?"—":fmt(+entry[k]))+'</p>').join("")+'<p>审核人　'+esc(t.reviewer||"—")+'</p></details>':"";
    const holdings=current?.positions?.length?'<details><summary>季末直投持仓 · '+current.positions.length+' 家</summary>'+
-    table(["企业","信用代码","累计已投（万元）","权益比例（%）"],current.positions.map(x=>[esc(x.name),esc(x.code||"—"),fmt(+x.cost),fmt(+x.share)]))+'</details>':"";
+    table(["企业","信用代码","累计已投（万元）","权益比例（%）"],current.positions.map(x=>[esc(x.name),esc(x.code||"—"),fmt(+x.cost),fmt(+x.share)]))+'</details>':entry?(current.disclosed?" · 已确认空仓":" · 持仓未披露"):"";
    const flows=current?.flows||[];
    const cash=flows.length?'<details><summary>项目流水 · '+flows.length+' 笔</summary><p>净流入 '+intakeCore.flowTotals(flows)[3]+' 万元</p>'+
     table(["企业","日期","类型","金额（万元）"],flows.map(x=>[esc(x.name),esc(x.date),esc(x.type),esc(x.amount)]))+'</details>':"";

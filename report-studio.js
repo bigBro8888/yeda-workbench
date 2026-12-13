@@ -807,5 +807,13 @@ const reportStudio=(()=>{
   try{await action(b.dataset.a.slice(3),b.dataset.v,b)}catch(err){showFailure(err)}finally{b.disabled=false}
  });
  window.addEventListener("hashchange",()=>{draft=null});
- return {batchButton,tokens,layout,format,tools,versionTools,names,prefs,withTemplate,metrics,visuals,presets};
+ function decisionVersions(project){
+  return get(key,[]).filter(r=>{
+   try{
+    const [fund,kind,id]=JSON.parse(r.series);
+    return fund&&fund!=="sample"&&kind==="投资决策报告"&&id===project&&!!r.html;
+   }catch{return false}
+  });
+ }
+ return {decisionVersions,batchButton,tokens,layout,format,tools,versionTools,names,prefs,withTemplate,metrics,visuals,presets};
 })();

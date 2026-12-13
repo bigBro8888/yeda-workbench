@@ -59,7 +59,7 @@ const reportLibrary=(()=>{
   const choices=new Set([period,...Array.from({length:12},(_,i)=>intakeCore.quarterCode(latest-i))]);
   return '<select id="iv-period" aria-label="报告期间">'+[...choices].map(v=>'<option '+(v===period?"selected":"")+'>'+v+'</option>').join("")+'</select>';
  }
- function render({d,root,type,sample,exporting,controls,top,recipient,lpSelect}){
+ function render({d,root,type,sample,exporting,controls,top,recipient,lpSelect,decisionId}){
   const i=titles.indexOf(type),annual=i===6,lp=type==="LP 运营报告";
   const now=new Date(),year=/^20\d\d$/.test(sub)?+sub:now.getFullYear()-1;
   const q=quarterly.index(sub)??(now.getFullYear()*4+Math.floor(now.getMonth()/3)-1);
@@ -126,9 +126,9 @@ const reportLibrary=(()=>{
    body=h("组合集中度")+info()+concentration()+table(["企业","持有路径","穿透成本","占已知成本比重"],[...companies].sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).map(c=>[esc(name(c.p)),c.paths.length,fmt(c.exposure),pct(c.exposure!=null&&cost?c.exposure/cost:null)]))+breakdown("产业分布")+breakdown("区域分布");
   }else if(i===2||i===3){
    const pool=i===2?[...new Set([...projects,...d.直投项目管理.filter(x=>x.出资主体&&[root.基金名称,root.基金简称].includes(x.出资主体))])]:projects;
-   const r=pool.find(x=>x.id===detailMode)||pool[0];
+   const selected=decisionId||detailMode,r=pool.find(x=>x.id===selected)||pool[0];
    if(r)scope={root,d,project:r,projects:[r]};
-   if(exporting&&(!r||detailMode&&detailMode!==r.id))return "";
+   if(exporting&&(!r||selected&&selected!==r.id))return "";
    select='<select id="rl-project" aria-label="分析项目">'+pool.map(x=>'<option value="'+esc(x.id)+'" '+(x===r?"selected":"")+'>'+esc(x.项目名称)+'</option>').join("")+'</select>';
    if(!r)body=h("暂无可分析项目")+p("请先维护出资主体或已投项目关联。");
    else{
@@ -186,7 +186,7 @@ const reportLibrary=(()=>{
   }
   if(!lp)body+=h("数据复核")+p("按基金与项目登记档案编制。穿透成本为上级累计权益乘项目已投金额，不含未关联或资料不完整的路径。") + issues.map(p).join("");
   if(i===0)body+=childChapter(d,rows,qlabel,root);
-  const doc=reportStudio.layout(type,quarterly.cover(type,root,period,sample,lp?"投资人专属对账":"内部复核稿")+body,lp?scope:{...(scope||{root,d,companies,projects,claims,year:annual?year:null}),period})+'</div>';
+  const doc=reportStudio.layout(type,quarterly.cover(type,root,period,sample,lp?"投资人专属对账":"内部复核稿")+body,lp?scope:{...(scope||{root,d,companies,projects,claims,year:annual?year:null}),period},decisionId?"":undefined)+'</div>';
   if(exporting)return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(type)+'</title><style>'+quarterly.css+'</style>'+doc+'</html>';
   return top+controls(select)+reportStudio.versionTools(type)+panel('<style>'+quarterly.css+'</style>'+doc,"iv-paper");
  }

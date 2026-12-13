@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;

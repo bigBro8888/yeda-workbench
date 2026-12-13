@@ -209,6 +209,9 @@ const committee=(()=>{
     check(text(b.disposition,1000),"请说明未结尽调或高风险事项的上会处理方案");
     m.disposition=b.disposition.trim();
    }
+   if(user.local&&b.packet){
+    m.packet={version:1+meetings.filter(x=>x.project===r.id&&x.packet).length,files:b.packet};
+   }
    meetings.unshift(m);
   }else{
    check(m&&m.status==="表决中","当前会议已结束或不存在");

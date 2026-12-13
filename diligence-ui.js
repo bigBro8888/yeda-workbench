@@ -16,22 +16,22 @@ const diligenceDesk=(()=>{
    (rows.length?table(["专项","核查事项","负责人","截止日","状态","结论","操作"],rows.map((t,i)=>[t.area,act(t.title,"detail",t.id),esc(t.owner),due(t),t.status,brief[i].level||"—",actions(t)])):'<p>可从业务、财务、法律、技术、团队、合规六项清单中选择任务，按专项分配给负责人。</p>'));
  }
  const jumpDecision=id=>btn("查看投委会","cloudGo",JSON.stringify(["直投项目管理",id,"投资流程","项目决策","pre"]),"link");
- function objections(items){
+ function objections(items,meeting){
   const pending=items.filter(x=>x.pending);
   const prior=items.filter(x=>x.trail?.length&&!x.pending);
   function evidence(t,expanded){
    const doc=db.notes[t.project]?.文档资料||[];
    return '<details class="dd-trail" '+(expanded?"open":"")+'><summary>'+esc(t.area+" · "+t.title+" · "+t.status)+'</summary>'+t.trail.map(h=>{
     const action=h.action==="ddReturn"?"提出异议":h.action==="ddApprove"?"复核通过":h.reply?"经办人回复":"核查提交";
-    const original=h.file?(doc.some(f=>f.id===h.file&&f.文件名称===h.fileName)?btn("下载原件 · "+h.fileName,"download",h.file,"link"):"原件不可用 · "+esc(h.fileName)):"";
+    const original=h.file?(meeting?.packet?meetingDesk.evidence(meeting,h):doc.some(f=>f.id===h.file&&f.文件名称===h.fileName)?btn("下载原件 · "+h.fileName,"download",h.file,"link"):"原件不可用 · "+esc(h.fileName)):"";
     return '<div><b>'+esc(action)+'</b>　'+esc(h.actor+" · "+h.date)+'<p>'+esc([h.comment,h.reply,h.finding!==h.reply?h.finding:"",h.basis].filter(Boolean).join(" · "))+'</p>'+original+'</div>'
    }).join("")+'</details>'
   }
   return (pending.length?'<div class="dd-unresolved"><h3>未决异议 · '+pending.length+'</h3>'+pending.map(x=>evidence(x,true)).join("")+'</div>':"")+(prior.length?'<h3>核查底稿与原件</h3>'+prior.map(x=>evidence(x,false)).join(""):"")
  }
- function snapshot(items,disposition=""){
+ function snapshot(items,disposition="",meeting){
   if(!items?.length)return "";
-  return objections(items)+'<h3>尽调核查 · '+items.length+' 项</h3>'+table(["专项","核查事项","负责人","进度","结论","依据与材料","复核意见"],items.map(t=>[t.area,esc(t.title),esc(t.owner),esc(t.status),esc([t.level,t.finding].filter(Boolean).join(" · ")||"—"),esc([t.basis,t.file].filter(Boolean).join(" · ")||"—"),esc(t.review||"—")]))+(disposition?'<p>上会处理方案 · '+esc(disposition)+'</p>':"");
+  return objections(items,meeting)+'<h3>尽调核查 · '+items.length+' 项</h3>'+table(["专项","核查事项","负责人","进度","结论","依据与材料","复核意见"],items.map(t=>[t.area,esc(t.title),esc(t.owner),esc(t.status),esc([t.level,t.finding].filter(Boolean).join(" · ")||"—"),esc([t.basis,t.file].filter(Boolean).join(" · ")||"—"),esc(t.review||"—")]))+(disposition?'<p>上会处理方案 · '+esc(disposition)+'</p>':"");
  }
  function agenda(project){
   const items=committee.brief(db,project);

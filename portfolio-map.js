@@ -41,7 +41,37 @@ const portfolioMap=(()=>{
   return '<div class="pm-map"><div class="pm-top"><strong>已定位 '+(companies.length-unknown.length)+' / '+companies.length+' 家企业</strong><button type="button" data-map-scale="'+(world?"fit":"world")+'">'+(world?"聚焦投资区域":"查看全球")+'</button></div>'+(pins.length?'<div class="pm-canvas"><svg aria-hidden="true" viewBox="'+bounds.join(" ")+'"><path class="pm-land" fill-rule="evenodd"></path></svg>'+dots+'</div><small class="pm-label">圆点大小表示该位置的穿透成本，点击展开路径。底图 · Natural Earth 1:110m</small>':"")+list+(unknown.length?'<div class="pm-unknown"><strong>待定位 · '+unknown.length+' 家</strong>'+unknown.map(({c,reason})=>'<p>'+jump(c.p)+' · '+reason+' · '+fmt(c.exposure)+' 万元</p>').join("")+'<small>在项目档案中填写 WGS84 经度、纬度。未定位企业仍计入组合汇总。</small></div>':"")+'</div>';
  }
  let land;
+ // Keep the registered coordinate fixed. Move only the clickable label.
+ function arrange(canvas){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  const occupied=[],svg=canvas.querySelector("svg"),lines=[];
+  const dots=Array.from(canvas.querySelectorAll(".pm-pin"),el=>({
+   el,x:w*parseFloat(el.style.left)/100,y:h*parseFloat(el.style.top)/100,r:el.offsetWidth/2
+  }));
+  for(const {el,x,y,r} of dots){
+   let u=x,v=y;
+   for(let i=0;i<900;i++){
+    const angle=i*2.39996,d=6*Math.sqrt(i);
+    u=Math.min(w-r,Math.max(r,x+d*Math.cos(angle)));
+    v=Math.min(h-r,Math.max(r,y+d*Math.sin(angle)));
+    if(occupied.every(p=>Math.hypot(p.x-u,p.y-v)>=p.r+r+6))break;
+   }
+   occupied.push({x:u,y:v,r});
+   el.style.marginLeft=(u-x)+"px";el.style.marginTop=(v-y)+"px";
+   if(Math.hypot(x-u,y-v)>2){
+    const [a,b,c,d]=svg.getAttribute("viewBox").split(" ").map(Number);
+    lines.push("M"+(a+x*c/w)+","+(b+y*d/h)+" L"+(a+u*c/w)+","+(b+v*d/h));
+   }
+  }
+  let line=svg.querySelector(".pm-guide");
+  if(!line){line=document.createElementNS("http://www.w3.org/2000/svg","path");line.setAttribute("class","pm-guide");line.setAttribute("stroke","#285e9c");line.setAttribute("vector-effect","non-scaling-stroke");svg.append(line)}
+  line.setAttribute("d",lines.join(" "));
+ }
+ const observer=typeof ResizeObserver==="undefined"?null:new ResizeObserver(entries=>entries.forEach(e=>arrange(e.target)));
  function paint(){
+  observer?.disconnect();
+  document.querySelectorAll(".pm-canvas").forEach(m=>{arrange(m);observer?.observe(m)});
   const targets=document.querySelectorAll(".pm-land:not([d])");if(!targets.length)return;
   if(!land)land=fetch("vendor/ne_110m_land.geojson").then(r=>{if(!r.ok)throw Error();return r.json()}).then(d=>d.features.flatMap(f=>f.geometry.coordinates.map(r=>"M"+r.map(([x,y])=>x+","+-y).join("L")+"Z")).join(""));
   land.then(path=>targets.forEach(t=>t.setAttribute("d",path))).catch(()=>{land=null;targets.forEach(t=>{const label=t.closest(".pm-map")?.querySelector(".pm-label");if(label)label.textContent="底图加载失败，以下为登记坐标和投资路径。"})});

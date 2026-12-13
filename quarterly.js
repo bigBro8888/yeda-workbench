@@ -63,7 +63,18 @@ const quarterly=(()=>{
  .qr .qr-kpi:not(:nth-child(3n+1)){border-left:1px solid #e1e7ed}
  .qr .qr-kpi b{display:block;color:#12375b;font:650 23px/1.6 "Cambria","Songti SC","SimSun",serif}
  .qr .qr-kpi small{font-size:12px;color:#5f7081}
- .qr .qr-cover,.qr .qr-chart{break-inside:avoid}
+ .qr .qr-cover,.qr .qr-chart,.qr .qr-figure,.qr .qr-contents,.qr tr{break-inside:avoid}
+ .qr .qr-target{display:block;break-after:avoid}
+ .qr .qr-contents{margin:18px 0 26px;display:flex;gap:22px;padding:16px 0;border-block:1px solid #ced8e0;font-size:13px}
+ .qr .qr-contents strong{letter-spacing:.18em;color:#775824;white-space:nowrap;padding:3px 0}
+ .qr .qr-contents>div{display:grid;flex:1;grid-template-columns:repeat(auto-fit,minmax(min(100%,226px),1fr));gap:5px 18px}
+ .qr .qr-contents a{display:flex;align-items:baseline;gap:12px;color:#264260;text-decoration:none;padding:3px 0;border-bottom:1px dotted #d3dce5}
+ .qr .qr-contents b{color:#896938;font:600 13px Georgia,serif}
+ .qr .qr-contents a:hover{text-decoration:underline}
+ .qr .qr-chart svg{max-width:100%;height:auto}
+ .qr h2,.qr h3{break-after:avoid}
+ @media print{.qr .qr-contents{font-size:9pt}.qr .qr-contents>div{grid-template-columns:1fr 1fr}.qr thead{display:table-header-group}.qr p{widows:3;orphans:3}}
+ @media(max-width:620px){.qr .qr-contents{display:block}}
  .qr .qr-note{color:#566b7f;font-size:12px;line-height:1.8}
  .qr .qr-figure{padding:10px 0;margin:16px auto 22px;max-width:820px;border-bottom:1px solid #d5dfe9}
  .qr .tablewrap{overflow:auto;margin:13px 0 20px;border:0;border-radius:0;box-shadow:none}

@@ -18,6 +18,8 @@
 .pm-land{fill:#f6f9f4;stroke:#93bace;stroke-width:1;vector-effect:non-scaling-stroke}
 .pm-canvas button.pm-pin,.pm-item summary>b{border-radius:50%;color:white;background:#1e67da;display:inline-grid;place-items:center;min-width:21px;min-height:21px;padding:0;font-size:12px;line-height:1}
 .pm-canvas button.pm-pin{position:absolute;transform:translate(-50%,-50%);width:var(--diam);height:var(--diam);border:2px solid white;box-shadow:0 0 0 6px #347fea28;cursor:pointer}
+.pm-canvas button.pm-pin:not(:disabled):active{transform:translate(-50%,-50%)}
+.pm-canvas svg{pointer-events:none}
 .pm-pin:hover,.pm-pin:focus{z-index:1;outline:3px solid #65b1f9}
 .pm-item{border-bottom:1px solid #e4edf7}
 .pm-label{display:block;color:#59748c;line-height:1.6;margin-bottom:10px}

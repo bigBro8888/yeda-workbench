@@ -1,0 +1,77 @@
+@media screen{
+.sd{min-width:0;line-height:1.65;font-size:13px;color:#244261;font-variant-numeric:tabular-nums}
+.sd .sd-head,.sd .sd-bar,.sd-funds{display:flex;align-items:center;flex-wrap:wrap;gap:9px 14px;margin:10px 0 16px}
+.sd .sd-head h3{font-size:16px;margin:0 auto 0 0;color:#152e4b}
+.sd .sd-head label{display:flex;align-items:center;gap:8px;color:#556a83;min-width:0}
+.sd :is(select,input){min-width:0;max-width:100%;border:1px solid #d6e2ef;border-radius:6px;padding:8px;color:#173958;background:white}
+.sd select{max-width:min(100%,290px)}
+.sd .sd-note{color:#536981;font-size:13px;line-height:1.85;margin:12px 0}
+.sd-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:14px 0 18px}
+.sd-kpi>div{display:grid;gap:10px;border:1px solid #dce6f2;background:linear-gradient(130deg,#f2f7fe,#fcfdff);padding:18px 20px;border-radius:10px;overflow-wrap:anywhere}
+.sd-kpi>div:first-child{background:linear-gradient(120deg,#122f58,#1a5087);color:#f2f8ff;border-color:transparent}
+.sd-kpi strong{font:650 clamp(20px,2vw,30px)/1.2 "Segoe UI","Microsoft YaHei",sans-serif;letter-spacing:-.025em}
+.sd-kpi small,.sd-head small,.sd-chain small{font-size:12px;opacity:.82}
+.sd-split{display:grid;grid-template-columns:1.25fr 1fr;gap:16px}
+.sd-box{width:100%;border:1px solid #e1e8f1;border-radius:10px;padding:10px 16px;min-width:0}
+.sd-box.qr .qr-figure{margin:4px 0;border:0}
+#view[data-page=驾驶舱] .qr-figure{overflow-x:auto;max-width:100%}
+.sd .sd-box.qr svg{min-width:0;display:block;width:100%;height:auto;max-width:100%}
+.sd .sd-box.qr .qr-figure{max-width:100%;margin:0}
+.sd .sd-kpi>div:first-child small{color:#dcecff;opacity:1}
+.sd-hist{max-height:214px;overflow:auto;padding-right:5px}
+.sd-hist summary{display:grid;grid-template-columns:minmax(68px,1fr) 1.3fr minmax(75px,auto);gap:12px;cursor:pointer;align-items:center;min-height:34px}
+.sd-hist summary span{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.sd-hist summary b{text-align:right}
+.sd-hist details[open]{border-bottom:1px solid #e1ebf1;padding-bottom:6px;background:#f6f9fe}
+.sd-hist summary:hover{color:#075fd5}
+.sd-hist i,.sd-hist em{display:block;height:8px;border-radius:4px;background:#e6eef7}
+.sd-hist em{background:#3681d0}
+.sd-hist details:nth-child(2n) em{background:#21958e}
+.sd-hist details>div{font-size:12px}
+.sd-alert summary{cursor:pointer;color:#90582a;padding:10px 12px;margin-top:12px;border-radius:7px;background:#fff8ed}
+.sd-inputs,.sd-funds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 18px;gap:12px 18px;border-radius:10px;background:#f3f7fc}
+.sd-inputs input{display:block;width:100%;margin-top:6px}
+.sd-funds label{display:flex;align-items:center;gap:7px;overflow-wrap:anywhere}
+.sd-funds input,.sd input[type=checkbox]{width:16px;height:16px;accent-color:#1f67c4;flex:none}
+.sd-result .qr{max-width:870px}
+.sd-result summary,.sd details summary{cursor:pointer}
+.sd-result details{margin:14px 0}
+.sd-low{color:#a7501c;font-weight:600}
+.sd-ok{color:#087466;font-weight:600}
+.sd-gray{color:#728098}
+.sd-issues td:nth-child(3){white-space:normal;min-width:230px;overflow-wrap:anywhere}
+.sd-chain{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:34px;padding:20px;margin-bottom:20px;background:radial-gradient(#c8d7ed 1px,transparent 1px) 0 0/16px 16px,#f3f7fc;border-radius:12px;align-items:center}
+.sd-chain>div{position:relative;min-width:0}
+.sd-chain>div+div:before{content:"→";position:absolute;left:-31px;top:48%;font:24px/1.2 Arial;color:#3b679d}
+.sd-chain article{padding:14px;background:white;border-radius:9px;border:1px solid #dce8f6;overflow-wrap:anywhere;margin:8px 0;border-top:3px solid #2273cf}
+.sd-chain>div:nth-child(2) article{color:white;background:#163c68;border-color:#163c68}
+.sd .sd-chain>div:nth-child(2) article button.link{color:#addbff}
+.sd-chain>div:last-child article{border-top-color:#178c7f}
+.sd-chain b{font-size:15px}
+.sd-chain p{margin:6px 0}
+#modal:has(.ed-line,.ed-row,#ed-paper,.sd .qr){width:min(1040px,96vw)}
+.ed-row{border-top:1px solid #dfe9f4;padding:10px 0}
+.ed-row strong{overflow-wrap:anywhere}
+.ed-row table{font-size:13px}
+.ed-line{display:grid;grid-template-columns:1fr 1.6fr 1.3fr 1.6fr auto;gap:8px;margin:8px 0}
+.ed-line>*{min-width:0!important;width:100%}
+.sd-bar input[type=file]{padding:4px}
+#view .sd-tabs,#view[data-page="驾驶舱"] .bar .pills{display:flex;flex-wrap:wrap;margin:0;gap:5px}
+#view[data-page="驾驶舱"] .cy-intro select{max-width:min(100%,420px)}
+@media(max-width:1100px){
+.sd-split{grid-template-columns:1fr}
+.sd-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sd-inputs,.sd-funds{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:740px){
+.sd-head label,.sd-bar label{max-width:100%;flex-wrap:wrap}
+.sd-kpi{gap:8px}.sd-kpi>div{padding:12px}
+.sd-chain,.ed-line,.sd-funds{grid-template-columns:minmax(0,1fr)}
+.sd-chain{gap:18px}
+.sd-chain>div+div:before{content:"↓";top:-26px;left:49%}
+.sd-box{padding:8px}.sd input,.sd select{font-size:13px}
+.ed-line{padding-bottom:8px;border-bottom:1px solid #e4eaf3}
+#view[data-page="驾驶舱"] .cy-intro{flex-wrap:wrap}
+#view[data-page="驾驶舱"] .panel{min-width:0}
+}
+}

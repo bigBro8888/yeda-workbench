@@ -367,6 +367,115 @@ const fundLens=(()=>{
    '<p class="fl-note">按'+(cut?esc(cut)+"持仓及当日已入账记录":"当前持仓及可见报送任务")+'统计，同一基金只列一次。净资产为子基金全额，较上季为与 '+prev+' 的差额，缺少可比底稿时留空。</p>'+
    table(["下级基金","报送进度","负责人","截止日","期末净资产（万元）","较上季（万元）","来源"],cells)+overlapView(d,root,period,cut);
  }
+ function graphHistory(d,root,cut){
+  // Walk the full reachable set so a disposed holding still has a frame.
+  const end=cut||day(),dates=new Set([end]),seen=new Set();
+  function walk(r){
+   if(!r||seen.has(r))return;
+   seen.add(r);
+   for(const k of ["已投子基金信息","已投项目信息"]){
+    for(const x of d.notes[r.id]?.[k]||[]){
+     for(const t of [x.生效日期,x.失效日期,...(x.权益变更||[]).map(e=>e.date)]){
+      if(t&&validDate(t)&&t<=end)dates.add(t);
+     }
+     if(k==="已投子基金信息")walk(investor.resolve(d,k,x));
+    }
+   }
+  }
+  walk(root);
+  const frames=[...dates].sort();
+  if(!cut)frames.push("");
+  return frames;
+ }
+ function graphFrame(root,jump,snapshot){
+  const {rows,companies}=snapshot;
+  const ranked=companies.slice().sort((a,b)=>(b.exposure??-1)-(a.exposure??-1));
+  const total=ranked.reduce((n,c)=>n+(c.exposure||0),0);
+  const choices=ranked.map((c,i)=>'<option value="'+i+'">'+esc(name(c.p))+' · '+fmt(c.exposure)+' 万元</option>').join("");
+  const parts=new Map(rows.map(r=>[r.n,r.part]));
+  const info=ranked.map((c,i)=>{
+   const direct=c.paths.filter(p=>p.depth===1).length;
+   const paths=c.paths.map(p=>'<li>'+esc(p.names.join(" → "))+'　'+(p.depth>1?p.chain.slice(1).map((_,j)=>pct(parts.get(p.links[j]))).join(" × ")+' = ':"")+pct(p.total)+'　·　'+fmt(p.exposure)+' 万元</li>').join("");
+   return '<div class="ir-company" hidden data-key="'+esc(investor.entityKey(c.p))+'"><strong>'+jump(c.p)+'</strong>　直投 '+direct+' 条 / 间接 '+(c.paths.length-direct)+' 条　合计权益 '+pct(c.total)+'　折算成本 '+fmt(c.exposure)+' 万元　占已知成本 '+(c.exposure!=null&&total?(100*c.exposure/total).toFixed(2)+"%":"—")+(c.paths.some(p=>p.approx)?"（含估算）":"")+'<ol>'+paths+'</ol></div>';
+  }).join("");
+  return '<div class="ir-controls"><b>最终投向 · '+ranked.length+' 家企业</b><select aria-label="选择底层企业"><option value="">全部路径 · 按折算成本排列</option>'+choices+'</select><span>已知成本 '+(ranked.some(c=>c.exposure!=null)?fmt(total)+" 万元":"待核对")+'</span></div>'+info+
+   (rows.length?portfolioMap.graph(root,rows,jump):'<p>本日无有效路径</p>')+warnings(snapshot.issues);
+ }
+ function graphView(d,root,jump,cut){
+  const frames=graphHistory(d,root,cut);
+  return '<div class="ir-history"><div class="ir-controls"><b>持仓回放</b><button type="button" data-step="-1">上一步</button><button type="button" data-step="play">播放变更</button><button type="button" data-step="1" disabled>下一步</button><input type="range" aria-label="持仓时间轴" min="0" max="'+(frames.length-1)+'" value="'+(frames.length-1)+'"><output>'+(cut||"当前")+'</output></div><p>按生效、权益变更与失效日回放，仅更新下方关系图与投向。选择企业可突出全部持有路径。</p><div class="ir-frame">'+graphFrame(root,jump,investor.trace(d,root,cut))+'</div></div>';
+ }
+ function selectEntity(box,selected){
+  box.querySelectorAll(".ir-company").forEach(x=>x.hidden=x.dataset.key!==selected);
+  const graph=box.querySelector(".pm-graph");
+  if(!graph)return;
+  const source=graphSource(box);
+  if(!source)return;
+  const {d,root,jump}=source;
+  const date=box.querySelector("output").textContent;
+  const snapshot=investor.trace(d,root,date==="当前"?"":date);
+  const paths=snapshot.companies.find(c=>investor.entityKey(c.p)===selected)?.paths||[];
+  const links=new Set(paths.flatMap(x=>x.links));
+  const rows=snapshot.rows.filter(r=>links.has(r.n)&&paths.some(x=>r.links.every((n,i)=>x.links[i]===n)));
+  const zoom=graph.querySelector(".pm-network").style.zoom;
+  graph.outerHTML=portfolioMap.graph(root,selected?rows:snapshot.rows,jump);
+  box.querySelector(".pm-network").style.zoom=zoom;
+  if(selected)box.querySelectorAll(".pm-node,.pm-network path").forEach(el=>el.classList.add("ir-selected"));
+ }
+ function graphSource(box){
+  const lens=box.closest(".fl"),sample=lens.dataset.demo==="1",d=sample?investor.example():db;
+  const root=[...d.自管基金,...d.参股基金].find(f=>f.id===lens.dataset.fund);
+  if(!root)return;
+  const jump=p=>sample?esc(name(p)):btn(name(p),"cloudGo",JSON.stringify([d.自管基金.includes(p)?"自管基金":d.参股基金.includes(p)?"参股基金":"直投项目管理",p.id]),"link");
+  return {d,root,jump};
+ }
+ function historyInput(box,step){
+  const source=graphSource(box);
+  if(!source)return;
+  const {d,root,jump}=source;
+  const lens=box.closest(".fl");
+  const frames=graphHistory(d,root,lens.querySelector("input[type=date]").value);
+  const slider=box.querySelector("input[type=range]"),play=box.querySelector('[data-step="play"]'),out=box.querySelector(".ir-frame");
+  function stop(){clearInterval(box.timer);box.timer=null;play.textContent="播放变更"}
+  function draw(index){
+   if(!box.isConnected){stop();return}
+   slider.value=index;
+   const pos=+slider.value,t=frames[pos];
+   box.querySelector("output").textContent=t||"当前";
+   box.querySelector('[data-step="-1"]').disabled=pos===0;
+   box.querySelector('[data-step="1"]').disabled=pos===frames.length-1;
+   const focus=box.preferredEntity;
+   const old=out.querySelector(".pm-track");
+   const top=old?.scrollTop,left=old?.scrollLeft;
+   out.innerHTML=graphFrame(root,jump,investor.trace(d,root,t));
+   const track=out.querySelector(".pm-track");
+   if(track&&old){track.firstChild.style.zoom=old.firstChild.style.zoom;track.scrollTop=top||0;track.scrollLeft=left||0}
+   const i=[...out.querySelectorAll(".ir-company")].findIndex(x=>x.dataset.key===focus);
+   if(i>=0){out.querySelector("select").value=i;selectEntity(box,focus)}
+   if(pos===frames.length-1)stop();
+  }
+  const playing=box.timer;stop();
+  if(step==="play"){
+   if(playing||frames.length<2)return;
+   if(+slider.value>=frames.length-1)draw(0);
+   play.textContent="暂停";
+   box.timer=setInterval(()=>draw(+slider.value+1),1700);
+  }else draw(+slider.value+Number(step));
+ }
+ document.addEventListener("click",e=>{
+  const b=e.target.closest(".ir-history [data-step]");
+  if(b)historyInput(b.closest(".ir-history"),b.dataset.step);
+ });
+ document.addEventListener("input",e=>{
+  const box=e.target.closest(".ir-history");
+  if(!box)return;
+  if(e.target.type==="range")historyInput(box,0);
+  if(e.target.matches("select")){
+   const v=e.target.value;
+   box.preferredEntity=v===""?"":box.querySelectorAll(".ir-company")[+v]?.dataset.key;
+   selectEntity(box,box.preferredEntity);
+  }
+ });
  function view(d,root,sample=false,compact=false,mode=modes[0],cut="",world=false,start=""){
   const {rows,companies,issues}=investor.trace(d,root,cut);
   const multi=companies.filter(c=>c.paths.length>1),known=companies.filter(c=>c.exposure!=null);
@@ -379,7 +488,7 @@ const fundLens=(()=>{
   if(periodMode(mode))body=comparison(d,root,sample,cut,start,mode==="收益贡献");
   else if(mode==="子基金报送")body=childReports(d,root,rows,jump,cut,start);
   else if(mode==="企业经营")body=business(d,companies,cut,sample);
-  else if(mode==="关系图")body=portfolioMap.graph(root,rows,jump);
+  else if(mode==="关系图")body=graphView(d,root,jump,cut);
   else if(mode==="投资地图")body=portfolioMap.map(companies,jump,paths,world);
   else if(mode===modes[0]){
    body=panorama(d,root,rows,jump,cut,sample);
@@ -390,7 +499,7 @@ const fundLens=(()=>{
    const data=groups(companies,mode),max=Math.max(1,...data.map(g=>g.value||0));
    body=data.map(g=>'<details class="fl-group"><summary>'+esc(g.key)+' · '+g.list.length+' 家 <b>'+fmt(g.value)+' 万元</b><i style="width:'+100*(g.value||0)/max+'%"></i></summary>'+g.list.map(paths).join("")+'</details>').join("");
   }
-  return '<div class="fl" data-fund="'+esc(root.id)+'" data-demo="'+Number(sample)+'" data-small="'+Number(compact)+'"><div class="fl-head"><b>'+(cut?"持仓回溯 · "+cut:"当前持仓")+'</b><label>基准日 <input aria-label="持仓基准日" type="date" max="'+day()+'" value="'+esc(cut)+'"></label><button type="button" data-lens="当前">回到当前</button></div><div class="fl-kpi">'+summary.map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join("")+'</div><div class="fl-nav">'+modes.map(m=>'<button type="button" data-lens="'+m+'" aria-pressed="'+(m===mode)+'">'+m+'</button>').join("")+'</div><div class="fl-body">'+(rows.length||periodMode(mode)?body:'<p class="fl-note">此期间没有可展示的持有关系。</p>')+'</div>'+explain+(issues.length?'<details class="fl-warn"><summary>'+issues.length+' 条路径待核对</summary>'+issues.map(i=>'<p>'+esc(i)+'</p>').join("")+'</details>':"")+'</div>';
+  return '<div class="fl" data-fund="'+esc(root.id)+'" data-demo="'+Number(sample)+'" data-small="'+Number(compact)+'"><div class="fl-head"><b>'+(cut?"持仓回溯 · "+cut:"当前持仓")+'</b><label>基准日 <input aria-label="持仓基准日" type="date" max="'+day()+'" value="'+esc(cut)+'"></label><button type="button" data-lens="当前">回到当前</button></div><div class="fl-kpi">'+summary.map(([t,v])=>'<div>'+t+'<strong>'+v+'</strong></div>').join("")+'</div><div class="fl-nav">'+modes.map(m=>'<button type="button" data-lens="'+m+'" aria-pressed="'+(m===mode)+'">'+m+'</button>').join("")+'</div><div class="fl-body">'+(rows.length||mode==="关系图"||periodMode(mode)?body:'<p class="fl-note">此期间没有可展示的持有关系。</p>')+'</div>'+explain+(issues.length?'<details class="fl-warn"><summary>'+issues.length+' 条路径待核对</summary>'+issues.map(i=>'<p>'+esc(i)+'</p>').join("")+'</details>':"")+'</div>';
  }
  function update(el,mode,world=false){
   const box=el.closest(".fl"),sample=box.dataset.demo==="1",d=sample?investor.example():db;
@@ -421,7 +530,8 @@ const fundLens=(()=>{
   if(!box)return null;
   const mode=box.querySelector('[data-lens][aria-pressed=true]')?.dataset.lens;
   const value=selector=>box.querySelector(selector)?.value||"";
-  return {mode,cut:value("input[type=date]"),world:!!box.querySelector('[data-map-scale="fit"]'),
+  const history=box.querySelector(".ir-history");
+  return {frame:history?.querySelector("output")?.textContent,entity:history?.preferredEntity,zoom:history?.querySelector(".pm-network")?.style.zoom,mode,cut:value("input[type=date]"),world:!!box.querySelector('[data-map-scale="fit"]'),
    start:value("[data-from],[data-child-period]"),query:value("[data-find],.fp input[type=search]"),
    filters:[...box.querySelectorAll("[data-business]")].map(el=>el.value),
    collapsed:[...box.querySelectorAll('[data-fp="branch"]')].map(el=>(el.dataset.original||el.getAttribute("aria-expanded"))==="false"),
@@ -439,6 +549,15 @@ const fundLens=(()=>{
     box.outerHTML=view(data,root,demo,box.dataset.small==="1",mode,cut,world,start);
     box=container.querySelector(".fl");
     if(mode==="投资地图")portfolioMap.paint();
+   }
+   const history=box.querySelector(".ir-history");
+   if(mode==="关系图"&&history&&state.frame){
+    const index=graphHistory(data,root,cut).indexOf(state.frame==="当前"?"":state.frame);
+    if(index>=0)history.querySelector("input[type=range]").value=index;
+    history.preferredEntity=state.entity;
+    historyInput(history,0);
+    const net=history.querySelector(".pm-network");
+    if(net&&state.zoom)net.style.zoom=state.zoom;
    }
    if(mode==="企业经营"&&state.filters.length){
     box.querySelector(".fl-body").innerHTML=business(data,investor.trace(data,root,cut).companies,cut,demo,...state.filters);

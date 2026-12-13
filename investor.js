@@ -360,7 +360,7 @@ const investor=(()=>{
   }
   const type=opts.includes(group)?group:opts[3];
   const ordered=[opts[3],...opts.slice(0,3),...opts.slice(4)];
-  const reportActions=sample?"":archiveLink+go("查看示例",page,"sample",type,type===quarterly.title?"2026Q3":"");
+  const reportActions=sample?"":(typeof ops!=="undefined"&&ops.enabled()?ops.open("报告设计","报告设计"):"")+(typeof strategyDesk!=="undefined"&&!scopedReader()?go("集团合并报告","驾驶舱","","集团合并报告"):"")+archiveLink+go("查看示例",page,"sample",type,type===quarterly.title?"2026Q3":"");
   const reportTypes=ordered.map((t,i)=>([0,4,8].includes(i)?'<small>'+({0:"基金运营",4:"投资分析",8:"综合汇报"})[i]+'</small>':"")+btn(t,"reportKind",t,t===type?"active":"")).join("");
   const reportTop=exporting?"":'<div class="report-context"><h1>投资报告</h1>'+selector+'<div class="report-links">'+reportActions+relatedPages+go("当前组合投后风险","投后管理",key,"组合风险")+'</div></div>'+
    '<section class="panel report-types"><div class="iv-type-list" role="group" aria-label="报告类型">'+reportTypes+'</div></section>';

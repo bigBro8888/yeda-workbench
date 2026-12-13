@@ -155,5 +155,5 @@ const intakeReader=(()=>{
    finally{if(version===current)read.disabled=false}
   };
  }
- return {scan,asText,decimal,mount};
+ return {scan,asText,decimal,mount,periods};
 })();

@@ -1,9 +1,10 @@
 "use strict";
 const reportOffice=(()=>{
  function blocks(root){
-  return Array.from(root.children).filter(x=>x.tagName!=="STYLE").map(x=>{
+  return Array.from(root.children).filter(x=>x.tagName!=="STYLE"&&!x.classList.contains("qr-target")).map(x=>{
    const rows=Array.from(x.querySelectorAll("tr"),r=>Array.from(r.cells,c=>c.innerText.trim()));
-    if(x.classList.contains("qr-cover"))return {cover:true,title:false,rows:[],text:["small","h1","p",".qr-imprint"].map(s=>s===".qr-imprint"?Array.from(x.querySelector(s).children,v=>v.textContent).join("　·　"):x.querySelector(s)?.textContent.trim()||"").join("\n")};
+    if(x.classList.contains("qr-contents"))return {toc:Array.from(x.querySelectorAll("a"),a=>a.textContent.slice(2)),text:"报告目录",rows:[]};
+    if(x.classList.contains("qr-cover"))return {color:({"rgb(7, 94, 91)":"075E5B","rgb(70, 53, 105)":"463569"})[x.style?.backgroundColor]||"112E4E",cover:true,title:false,rows:[],text:["small","h1","p",".qr-imprint"].map(s=>s===".qr-imprint"?Array.from(x.querySelector(s).children,v=>v.textContent).join("　·　"):x.querySelector(s)?.textContent.trim()||"").join("\n")};
     if(x.matches(".qr-performance,.qr-grid")){
      const text=Array.from(x.children,k=>Array.from(k.childNodes,n=>n.textContent.trim()).filter(Boolean).join("　")).join("\n");
      return {title:false,text,rows:[]};
@@ -45,6 +46,12 @@ const reportOffice=(()=>{
     if(details.length)children.push(para(details.join("　"),19,"526881"));
     continue;
    }
+   if(b.toc){
+    children.push(para("报告目录",25,"866531",true));
+    b.toc.forEach((t,i)=>children.push(para(String(i+1).padStart(2,"0")+"　"+t,21,data[0].color||"173751")));
+    children.push(new D.Paragraph({children:[new D.PageBreak()]}));
+    continue;
+   }
    if(b.chart){
     if(b.svg&&typeof Image!=="undefined"){
      try{
@@ -69,7 +76,7 @@ const reportOffice=(()=>{
  }
  async function ppt(data){
   const p=new PptxGenJS();p.layout="LAYOUT_WIDE";p.author=systemName;
-  const fontFace="Microsoft YaHei",cover=p.addSlide();cover.background={color:"122E4B"};
+  const fontFace="Microsoft YaHei",cover=p.addSlide();cover.background={color:data[0].color||"122E4B"};
   const text=(slide,t,x,y,w,h,size,color,bold=false)=>slide.addText(t,{x,y,w,h,fontFace,fontSize:size,color,bold,margin:0.06,fit:"shrink",breakLine:false});
   const [brand,title,fund,...details]=data[0].text.split(/\n+/);
   const rule=(slide,x,y,w,h,color)=>slide.addShape("rect",{x,y,w,h,fill:{color},line:{transparency:100}});
@@ -90,6 +97,17 @@ const reportOffice=(()=>{
    text(slide,String(++count),12.1,7,.6,.3,10,"58708A");
   }
   for(let b of data.slice(1)){
+   if(b.toc){
+    section="报告目录";
+    b.toc.forEach((t,i)=>{
+     if(i%8===0)next();
+     const x=i%8<4?.82:6.88,top=1.72+i%4*1.17;
+     text(slide,String(i+1).padStart(2,"0"),x,top,.7,.5,18,"926F31",true);
+     text(slide,t,x+.76,top,5.05,.58,18,"163651",true);
+     rule(slide,x,top+.76,5.55,.012,"CED8E3");
+    });
+    y=10;continue;
+   }
    if(b.chart){
     const c=b.chart;
     if(c.series.every(s=>s.values.every(Number.isFinite))){

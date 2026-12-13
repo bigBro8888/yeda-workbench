@@ -1,6 +1,6 @@
 "use strict";
 const commandCenter=(()=>{
- const boards=["集团领导","基金运营","投后管理","财务分析","国资绩效","我的看板"];
+ const standardBoards=["集团领导","基金运营","投后管理","财务分析","国资绩效","我的看板"];
  const cash=n=>n==null||n===""||!Number.isFinite(+n)?"—":Number(n).toLocaleString("zh-CN",{maximumFractionDigits:4});
  const sum=(rows,k)=>rows.reduce((a,r)=>a+(Number(r[k])||0),0);
  const go=(label,...args)=>btn(label,"cloudGo",JSON.stringify(args),"link");
@@ -36,6 +36,7 @@ const commandCenter=(()=>{
   return '<div class="cc-calc"><h3>收益分配与管理费试算</h3><p>金额单位为万元。单期单笔、按实际天数 / 365 单利，不设追补。管理费单列，不从分配款再次扣除。试算不写入财务账。</p><div class="in-fields">'+fields.map(([k,t])=>'<label>'+t+'<input type="number" min="0" step="any" name="'+k+'"></label>').join("")+'</div>'+btn("测算分配","cc-calc","","primary")+'<div role="status" id="cc-result"></div></div>';
  }
  function screen(){
+  const boards=scopedReader()?standardBoards:[...standardBoards,...strategyDesk.tabs];
   const current=boards.includes(group)?group:boards[0],root=allFunds().find(f=>f.id===rid),index=boards.indexOf(current);
   const {fs,ps,tasks,claims,risks,fees,goal,recognized,targets,rate}=aggregates(db,root);
   const target="返投目标金额（万元）";
@@ -55,8 +56,15 @@ const commandCenter=(()=>{
    [["返投目标",goal||null,fundTable],["已认定",recognized,claimTable],["目标完成率",rate==null?"—":cash(rate)+"%",fundTable],["待认定",claims.filter(c=>c.status==="待审核").length,claimTable]]
   ][index]||[];
   const selected=metrics.find(m=>m[0]===sub)||metrics[0],demo=rid===cashAudit.demoId;
-  const tabs=boards.map(t=>btn(t,"cloudGo",JSON.stringify(["驾驶舱",demo?"":rid,t]),t===current?"active":"")).join("");
+  const boardLink=t=>btn(t,"cloudGo",JSON.stringify(["驾驶舱",demo?"":rid,t]),t===current?"active":"");
+  const tabs=scopedReader()?boards.map(boardLink).join(""):[["业务看板",boards.slice(0,6)],["组合工具",boards.slice(6)]].map(([title,items])=>'<div class="op-board-row"><small>'+title+'</small>'+items.map(boardLink).join("")+'</div>').join("");
   const select='<select id="cc-fund" aria-label="驾驶舱基金"><option value="">全部基金</option>'+allFunds().map(f=>'<option value="'+esc(f.id)+'" '+(f===root?"selected":"")+'>'+esc(kind(f)+' · '+(f.基金简称||f.基金名称))+'</option>').join("")+'</select>';
+  if(index>=standardBoards.length){
+   const filter=current==="现金流预测";
+   const chosen=root||(filter?fs[0]:null);
+   const selector=filter?'<select id="cc-fund" aria-label="驾驶舱基金">'+allFunds().map(f=>'<option value="'+esc(f.id)+'" '+(f===chosen?"selected":"")+'>'+esc(kind(f)+' · '+(f.基金简称||f.基金名称))+'</option>').join("")+'</select>':select;
+   return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>人民币万元 · '+current+'</span></div>'+selector+'</div>'+panel('<div class="pills sd-tabs">'+tabs+'</div>')+strategyDesk.pageContent(current,chosen,fs,ps);
+  }
   if(current==="我的看板")return myBoard.screen({fs,ps},root,tabs,select);
   if(index===3){
    const description=demo?"独立模拟数据 · 含一笔回单差异，不写入业务库":root?"仅统计本基金的现金流":"全部基金逐档加总，未抵销内部交易";
@@ -66,7 +74,7 @@ const commandCenter=(()=>{
      panel((root?go("按投资人测算分配 →",kind(root),root.id,"运营管理","基金分配"):"选择单支基金后可进入按投资人分配。")+calculator()));
   }
   const chart=metrics.map(m=>'<button type="button" class="'+(selected===m?"selected":"")+'" data-a="cloudGo" data-v="'+esc(JSON.stringify(["驾驶舱",rid,current,m[0],detailMode]))+'">'+m[0]+'　↘<strong>'+(typeof m[1]==="string"?m[1]:cash(m[1]))+'</strong></button>').join("");
-  return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>金额单位 · 万元　/　'+(root?"单支基金与关联项目":"全库逐档加总，含母子基金，未抵销内部投资")+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div></div><div class="cc-grid">'+chart+'</div><div class="bar"><h3>'+selected[0]+' · 明细</h3>'+(index===2?go("管理报送","投后管理","","报送任务"):index===4?btn("申报返投","cc-claim","","primary"):"")+'</div>'+selected[2]()+(index===4?'<p>仅已设置目标的 '+targets.length+' 支基金参与完成率计算。返投目标在基金编辑页维护。</p>'+(selected[2]===claimTable?"":claimTable()):""))+(index===4?policyDesk.dashboard(root):"")+(index===1&&root?panel(fundLens.view(db,root)):"")+(index===0&&!root?'<details><summary>更多统计与分析</summary>'+cloud.mix()+cockpit()+overview()+'</details>':"");
+  return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>金额单位 · 万元　/　'+(root?"单支基金与关联项目":index===0&&!scopedReader()?"组合按季度合并，当前档案逐支汇总":"全库逐档加总，含母子基金，未抵销内部投资")+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div></div>'+(index===0&&!scopedReader()?strategyDesk.leadership(root,fs,sub):'')+'<div class="cc-grid">'+chart+'</div><div class="bar"><h3>'+selected[0]+' · 明细</h3>'+(index===2?go("管理报送","投后管理","","报送任务"):index===4?btn("申报返投","cc-claim","","primary"):"")+'</div>'+selected[2]()+(index===4?'<p>仅已设置目标的 '+targets.length+' 支基金参与完成率计算。返投目标在基金编辑页维护。</p>'+(selected[2]===claimTable?"":claimTable()):""))+(index===4?(scopedReader()?"":strategyDesk.policy(root,fs))+policyDesk.dashboard(root):"")+(index===1&&root?panel(fundLens.view(db,root)):"")+(index===0&&!root?'<details><summary>更多统计与分析</summary>'+cloud.mix()+cockpit()+overview()+'</details>':"");
  }
  document.addEventListener("change",e=>{if(e.target.id==="cc-fund")navigate("驾驶舱",e.target.value,group,sub,detailMode)});
  document.addEventListener("click",async e=>{

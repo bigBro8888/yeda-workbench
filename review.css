@@ -1,0 +1,92 @@
+@media screen{
+.ir-life,.ir-compare,.ir-health,.ir-history{font-size:13px;line-height:1.65;color:#254162;min-width:0}
+.ir-health h3{margin:0 0 8px;color:#152f51;font-size:17px}
+:is(.ir-life,.ir-health,.ir-history,.ir-compare) p,.ir-health small{font-size:12px;color:#5d7088;margin:6px 0}
+.ir-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 32px}
+.ir-meter{min-width:96px;font-variant-numeric:tabular-nums}
+.ir-meter>div:first-child,.ir-milestones{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ir-track{height:7px;border-radius:6px;background:#e3ecf6;overflow:hidden;margin:7px 0}
+.ir-track i{display:block;background:#316ed2;height:100%;border-radius:6px}
+.ir-meter:nth-child(2) i{background:#098779}
+.ir-milestones{margin:14px 0 10px;background:#f3f7fc;padding:14px 18px;border-radius:8px;color:#566a83}
+.ir-milestones b{display:block;margin-top:4px;color:#173b62}
+.ir-life summary,.ir-health summary{cursor:pointer;color:#1656a9}
+.ir-life ol{margin:12px 0 0 6px;padding-left:14px;border-left:2px solid #c3d6ee;max-height:340px;overflow:auto}
+.ir-life li{display:flex;gap:8px 18px;align-items:baseline;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #edf1f6}
+.ir-life time{font-variant-numeric:tabular-nums;color:#516987}
+.ir-life .ir-now{color:#175abe;font-weight:600}
+.ir-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:6px 14px;max-height:26vh;overflow:auto;padding:10px;background:#f4f8fe}
+.ir-picks label{display:flex;align-items:center;gap:6px;overflow-wrap:anywhere}
+.ir-picks input{width:16px;height:16px;flex:none;accent-color:#1a69d0}
+.ir-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0 10px}
+.ir-controls button,.ir-controls select{padding:6px 11px;min-width:0;max-width:100%;font-size:13px;border-radius:6px}
+.ir-controls input[type=range]{min-width:90px;flex:1;height:22px;accent-color:#246bd0}
+.ir-controls output{min-width:85px;color:#14549d;font-weight:600}
+.ir-controls button[aria-pressed=true]{background:#e6f0ff;border-color:#a3c7fc;color:#0b53b6}
+.ir-health{margin:0 0 16px}
+.ir-health .ir-pair>div+div{background:#f5f8fc;padding:12px 16px;border-radius:10px}
+.ir-trend{display:flex;align-items:end;text-align:center;gap:6px;font-size:12px;color:#44617e;padding:6px 0}
+.ir-trend>div{flex:1;min-width:0}
+.ir-trend i{display:block;width:48%;margin:3px auto;background:#5185cf;position:relative;border-radius:3px}
+.ir-trend em{position:absolute;bottom:0;left:0;width:100%;background:#d95d44}
+.ir-list{max-height:300px;overflow:auto;scrollbar-gutter:stable}
+.ir-list details{border-top:1px solid #e2eaf4}
+.ir-list summary{padding:10px 6px;overflow-wrap:anywhere;color:#182f50}
+.ir-list summary span{float:right;font-size:12px;color:#5a6e89}
+.ir-list summary b{margin-right:12px;color:#a7382a;background:#fff0ed;padding:4px 9px;border-radius:5px;display:inline-block;min-width:82px}
+.ir-list [data-light="2"] b{background:#fff6da;color:#85560a}
+.ir-list [data-light="3"] b{background:#e4f6f0;color:#06664d}
+.ir-list details>div{background:#f6f9fd;padding:8px 16px}
+.ir-list details>div>div{padding:8px 0;border-top:1px solid #e3ebf4}
+.ir-list strong{color:#ac422d}
+.ir-list:has(details:not([hidden]))+.ir-empty{display:none}
+.ir-company:not([hidden]){padding:14px 18px;border-left:3px solid #1a65bf;background:#f0f6ff;margin:12px 0}
+.ir-company ol{margin:0;padding:0 0 0 17px}
+.fl-body:has(.ir-history){max-height:none;overflow:visible}
+.ir-frame .pm-track{max-height:min(52vh,530px)}
+.ir-frame .pm-node.ir-selected{box-shadow:0 0 0 2px #3479d5}
+.ir-frame path.ir-selected{stroke:#206ac8;stroke-width:3}
+@media(prefers-reduced-motion:no-preference){
+.ir-frame .pm-network{animation:ir-step .45s ease-out}
+.ir-frame .pm-node{transition:opacity .22s}
+.ir-frame path.ir-selected{stroke-dasharray:6 3;animation:ir-edges 1s linear infinite}
+@keyframes ir-step{from{opacity:.35;transform:translateX(-6px)}to{opacity:1;transform:none}}
+@keyframes ir-edges{to{stroke-dashoffset:-18}}
+}
+#modal{max-width:96vw;max-height:94dvh;overscroll-behavior:contain}
+#modal:has(.ir-compare,.ir-versions,#watch-trail){width:min(1150px,96vw)}
+#dialogForm{display:flex;flex-direction:column;max-height:93dvh;min-width:0}
+#dialogForm>section{min-height:0;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#dialogForm>h2,#dialogForm>footer{flex:none}
+#dialogForm>section :is(input:not([type=checkbox],[type=radio]),select,textarea){max-width:100%;min-width:0}
+#dialogForm .ir-versions :is(td,th),#watch-trail :is(td,th){white-space:normal;overflow-wrap:anywhere;min-width:0}
+#dialogForm .ir-versions td:last-child{width:32%}
+#dialogForm .ir-versions td:first-child{width:33%}
+.ir-versions td button{margin:3px}
+#view .tablewrap,#modal .tablewrap{max-width:100%;overscroll-behavior-inline:contain;scrollbar-width:thin}
+@media(min-width:761px){
+.tablewrap.ir-actions>table>*>tr>:last-child{position:sticky;right:0;z-index:1;background:#fff;box-shadow:-4px 0 6px -5px #5b769d}
+.tablewrap.ir-actions>table>thead>tr>th:last-child{background:#f3f6fa;z-index:3}
+}
+@media(max-width:760px){
+.ir-pair{grid-template-columns:minmax(0,1fr)}
+.ir-list summary span{float:none;display:block;padding-left:16px}
+#dialogForm>h2,#dialogForm>section,#dialogForm>footer{padding:12px}
+#dialogForm>h2{font-size:16px}
+#dialogForm .fields,#dialogForm .in-fields{grid-template-columns:minmax(0,1fr)}
+#dialogForm .ir-versions :is(table,tbody,tr,td),#watch-trail :is(table,tbody,tr,td){display:block;width:100%!important;padding:5px 0;border:0}
+#dialogForm .ir-versions thead,#watch-trail thead{display:none}
+#dialogForm .ir-versions tr,#watch-trail tr{border-bottom:1px solid #dae4f1;padding:10px}
+#dialogForm .ir-versions td:before,#watch-trail td:before{content:attr(data-heading);margin-right:10px;color:#617a93}
+}
+}
+@media screen {
+.ir-reminder{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;border:1px solid #efd8b5;background:#fffaf1;color:#754914;padding:10px 16px;margin:12px 0 16px;border-radius:9px;font-size:13px;overflow-wrap:anywhere}
+.ir-reminder b{color:#8c4326}
+.ir-reminder button{margin-left:auto}
+.ir-history .pm-node.root small{color:#d9eaff}
+.ir-history .pm-node.root span{color:white}
+.ir-frame .pm-info{overflow-wrap:anywhere}
+.ir-company,.ir-history{overflow-wrap:anywhere}
+.ir-health,.ir-life{scroll-margin-top:185px}
+}

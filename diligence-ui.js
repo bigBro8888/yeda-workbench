@@ -10,7 +10,7 @@ const diligenceDesk=(()=>{
  function screen(r){
   const rows=committee.items(db,r.id),brief=committee.brief(db,r.id);
   const summary=[["核查任务",rows.length],["待复核",rows.filter(reviewable=>reviewable.status==="待复核").length],["已复核",rows.filter(x=>x.status==="已复核").length],["上会需说明",brief.filter(committee.attention).length]];
-  return panel('<div class="bar"><h2>尽调工作台</h2><div>'+jumpDecision(r.id)+(writable()?"　"+act("分配尽调任务","create",r.id,"primary"):"")+'</div></div>'+
+  return panel('<div class="bar"><h2>尽调工作台</h2><div>'+jumpDecision(r.id)+(scopedReader()?"":btn("生成尽调报告","ed-dd",r.id,"link"))+(writable()?"　"+act("分配尽调任务","create",r.id,"primary"):"")+'</div></div>'+
    '<div class="fl-kpi">'+summary.map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join("")+'</div>'+
    '<p class="pp-muted">未复核或标记为高风险的事项需在上会时说明处理方案。'+(!team?"本地使用模拟复核员。":"")+'</p>'+
    (rows.length?table(["专项","核查事项","负责人","截止日","状态","结论","操作"],rows.map((t,i)=>[t.area,act(t.title,"detail",t.id),esc(t.owner),due(t),t.status,brief[i].level||"—",actions(t)])):'<p>可从业务、财务、法律、技术、团队、合规六项清单中选择任务，按专项分配给负责人。</p>'));

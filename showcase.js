@@ -6,12 +6,12 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=requested==="review";
- const mode=review?"review":requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
+ const review=["review","strategy","restore"].includes(requested);
+ const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
- const storage=review?"yeda.showcase.review.v1":legacy?previous:current;
- const storageKey=key=>enabled?(review?"showcase.review.v1.":legacy?"showcase.":"showcase.v2.")+key:key;
- const files=review?"yeda-showcase-review-files":legacy?"yeda-showcase-files":"yeda-showcase-v2-files";
+ const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
+ const storageKey=key=>enabled?(review?"showcase."+mode+".v1.":legacy?"showcase.":"showcase.v2.")+key:key;
+ const files=review?"yeda-showcase-"+mode+"-files":legacy?"yeda-showcase-files":"yeda-showcase-v2-files";
  const people=["林知远","沈清和","周予安","陈思齐","许明川","陆晨"];
  const funds=[
   ["启明先进制造一期",50000,40000,"投资期"],["海川科创基金",30000,24000,"投资期"],
@@ -63,7 +63,7 @@ const demoData=(()=>{
   put("委派人员",{姓名:manager(i+2),职务:"董事",代表公司:"示例投资集团",被投企业:company,委派开始时间:"2024-06-01",委派结束时间:"2027-05-31",状态:"在任",是否专职:"否"});
   put("用印管理",{用印事项名称:"经营情况确认函",印章名称:seal,用印主体:"示例投资集团",申请人:person,申请日期:"2026-09-21",用印日期:"2026-09-22"});
   put("协议签订",{合同名称:company+(r.基金名称?"合伙协议":"股权投资协议"),合同类型:r.基金名称?"基金合同":"股权投资", "合同金额（万元）":r.基金认缴规模||r.拟投资金额,合同经办日期:"2024-05-16",发起人:person,发起日期:"2024-05-10"});
-  put("协议执行情况",{协议名称:n.协议签订[0].合同名称,条款类型:"信息披露",条款内容:"季末后 20 个工作日内提交经营报告。",提醒时间:"2026-10-15",执行情况:"跟进中",说明:"核对数据及附件后归档。"});
+  put("协议执行情况",{协议名称:n.协议签订[0].合同名称,条款类型:"信息披露",条款内容:"季末后 20 个工作日内提交经营报告。",提醒时间:"2026-10-15",执行情况:r.企业全称&&![6,7,15,16].includes(i)?"已执行":"跟进中",说明:"核对数据及附件后归档。"});
   const exited=r.项目状态==="全部退出";
   put("退出计划",{预计退出日期:exited?"2026-09-10":"2028-06-30",拟退出方式:"股权转让",退出时点估值:round((r.基金实缴规模||r.投后估值)*1.32),本次退出计划:exited?"完成转让并收回价款":"分阶段征集意向受让方",退出风险及建议:"跟踪同业估值及受让方资金安排。",状态:exited?"已执行":"评估中"});
   put("退出决策",{事项名称:"股权转让可行性评估","退出金额（万元）":round((r.已投资金额||r.拟投资金额)*1.32),"持股比例（%）":r.基金名称?100:10,事项结果:exited?"已执行":"提请审议",状态:exited?"审批通过":"草稿"});
@@ -96,6 +96,7 @@ const demoData=(()=>{
    const r={id:"P"+i,企业简称:name,企业全称:name+"有限公司",项目名称:name+"股权投资项目",统一社会信用代码:"DEMOYEDA"+String(i+1).padStart(10,"0"),企业类型:"有限责任公司",被投企业注册地:"境内",投资类型:"股权类",注册状态:"已注册",注册资本:cost*2,实缴资本:cost*1.8,登记机关:city+"市市场监督管理局",法定代表人或执行事务合伙人:manager(i+3),成立日期:"201"+(4+i%6)+"-04-20",清科行业:industry,七大行业:industry,主营业务:business,经营范围:business+"的研发、生产与销售",运营主体所在地:city,经度:x,纬度:y,注册地址:address(city,i),项目经理:managerName,是否属于国企:"否",是否上市:[7,13].includes(i)?"是":"否",上市进展:"持续跟踪",企业简介:city+"本地企业，专注于"+business+"。",企业标签:industry,所属板块:industry,储备类型:"保持跟踪★★",项目来源:["产业园推荐","机构推荐","自主拓展"][i%3],项目特色:"具备"+business+"自主研发能力",最新业绩:"已取得批量订单",融资需求:"拟融资 "+cost+" 万元",落地需求及进展:"生产基地已完成选址",初步判断:"关注订单交付和现金回收",
     管理平台:"产业投资平台",出资主体:fs[owner].基金简称,项目状态:projectStages[stage],拟投资金额:cost,累计出资金额:paid,初始投资金额:paid,投资方式:"股权投资",投资轮次:["A 轮","B 轮","C 轮"][i%3],首次出资日期:paid?"2024-06-18":"",投前估值:cost*9,投后估值:cost*10,初始持股比例:10,是否已入库:"是",录入人:managerName,录入时间:"2024-02-16"};
    const n=d.notes[r.id]={};governance(r,n,i);
+   if(typeof enterpriseDesk!=="undefined")n.产业关系=enterpriseDesk.seedEdges(r,i);
    const earlier=["2023Q4","2024Q1","2024Q2","2024Q3"];
    n.财务情况=[...earlier,...periods].filter(q=>q!=="2026Q3"||!pending.has(i)).flatMap(q=>{
     const row={id:idFor(r,"财务",q),填写人:managerName,...financial(i,q)};

@@ -13,7 +13,7 @@ const intakeDesk=(()=>{
    return [esc(t.period),esc(t.kind),esc(t.name),esc(t.manager),esc(t.due),'<span class="rv-tag '+(late(t)?"pending":"")+'">'+esc(t.status)+(late(t)?" · 逾期":"")+'</span>',esc(t.reminded||"—"),esc(intakeCore.alertFor(t,day())||"—"),actions];
   });
   const done=all.filter(t=>["整改中","已完成"].includes(t.status)).length;
-  return '<div class="cy-intro"><div><h2>季度报送</h2><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
+  return '<div class="cy-intro"><div><h2>季度报送</h2><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?btn("批量识别财报","ed-batch")+button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
  }
  const plans=()=>db.settings.intakePlans||[];
  function planList(){
@@ -309,5 +309,5 @@ const intakeDesk=(()=>{
  document.addEventListener("change",e=>{
   if(e.target.id==="risk-fund")navigate("投后管理",e.target.value,"组合风险");
  });
- return {screen,mutation,register,resolve,cases,riskAction,portfolio};
+ return {openForm:id=>action("form",id),screen,mutation,register,resolve,cases,riskAction,portfolio};
 })();

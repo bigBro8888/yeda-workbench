@@ -64,6 +64,8 @@ const cloud = (() => {
    mode.id="data-mode";mode.setAttribute("aria-label","数据来源");
    mode.add(new Option("演示数据","1"));
    mode.add(new Option("验收演示","review"));
+   mode.add(new Option("组合演示","strategy"));
+   if(demoData.mode==="restore"||localStorage.getItem("yeda.showcase.restore.v1"))mode.add(new Option("恢复演练","restore"));
    if(demoData.hasPrevious)mode.add(new Option("上版演示","previous"));
    mode.add(new Option("本地档案","0"));
    mode.value=demoData.mode;
@@ -89,6 +91,10 @@ const cloud = (() => {
   anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="投后管理" class="'+(page==="投后管理"||inPost?"on":"")+'"><i>'+icon(7)+'</i>投后管理</button>');
   if(!scopedReader())anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="募资管理" class="'+(page==="募资管理"?"on":"")+'"><i>'+icon(2)+'</i>募资管理</button>');
   investor.pages.slice(1).forEach((n,i)=>anchor.insertAdjacentHTML("beforebegin",'<button data-a="nav" data-v="'+n+'" class="'+(page===n?"on":"")+'"><i>'+icon([6,5][i])+'</i>'+n+'</button>'));
+  if(typeof ops!=="undefined"&&ops.enabled()){
+   anchor.insertAdjacentHTML("afterend",'<button data-a="op-home" data-v="经营管理" class="'+(page==="经营管理"?"on":"")+'"><i>'+icon(16)+'</i>经营管理</button>');
+   if(page==="经营管理")$("#cy-page").innerHTML="<span>经营管理</span>"+esc(ops.tabs.includes(group)?group:ops.tabs[0]);
+  }
   if(inPost){
    $('#menu [data-v="直投项目管理"]')?.classList.remove("on");
    $('#menu [data-v="项目管理"]')?.classList.remove("cy-parent");
@@ -105,7 +111,7 @@ const cloud = (() => {
   const term=q.trim().toLowerCase();
   const matches=t=>t.toLowerCase().includes(term);
   const out=groups.flatMap(([n,,...kids])=>kids.length?kids:[n]).concat("投后管理",scopedReader()?[]:["募资管理"],investor.pages.slice(1)).filter(n=>matches(n+titleFor(n)));
-  $("#cy-results").innerHTML=personal.search(term)+kinds.map(k=>{
+  $("#cy-results").innerHTML=personal.search(term)+(typeof ops!=="undefined"&&ops.enabled()?ops.tabs.filter(t=>matches("经营管理"+t)).map(t=>jump(t,"经营管理","",t)).join(""):"")+kinds.map(k=>{
    const list=db[k].filter(r=>matches([name(r),r.基金简称,r.企业全称,r.企业简称,r.项目经理,r.基金经理].join(" ")));
    return list.length?head(k+" · "+list.length)+list.slice(0,30).map(r=>jump(name(r),k,r.id)).join("")+(list.length>30?"请缩小搜索范围，仅显示前 30 条":""):"";
   }).join("")+(out.length?head("功能入口")+out.map(n=>nav(n,titleFor(n))).join(""):"")||empty("没有匹配的记录");
@@ -137,7 +143,7 @@ const cloud = (() => {
   return '<div class="cy-intro"><div><h1>'+esc(actor())+'，你好</h1><span>'+new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})+' · '+(team?"团队工作区":"演示工作区")+'</span></div><div>'+personal.action("导出日历","calendar")+btn("投后管理","nav","投后管理")+btn("财报收集进度","cyReports")+btn("打开项目看板","cyBoard","","primary")+'</div></div>'+
   metrics([["基金认缴总额",fmt(total(allFunds(),"基金认缴规模")),"万元 · "+allFunds().length+" 支基金","nav","驾驶舱",1],
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
-   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+mix()+personal.home()+committeeDesk.home();
+   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+investmentReview.reminders()+mix()+personal.home()+committeeDesk.home();
  }
  const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
  function postData(){

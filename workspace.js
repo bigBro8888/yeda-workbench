@@ -29,6 +29,7 @@ const workspaceNav=(()=>{
   if(name==="投后管理")return section(path);
   if(name==="驾驶舱"&&g)return "驾驶舱 · "+g;
   if(name==="投资报告"&&g)return g;
+  if(name==="经营管理"&&path[2])return path[2];
   if(name==="下级基金"&&id)return allFunds().find(f=>f.id===id)?.基金简称||name;
   if(isRecord(path)){
    const r=db[name].find(x=>x.id===id);
@@ -69,7 +70,7 @@ const workspaceNav=(()=>{
   }else{
    const name=page==="首页"?"工作台":pageLabel(page);
    const sectionTitle=page==="投后管理"?$(".post-tabs [aria-pressed=true]")?.textContent:
-    page==="投资报告"?$("#iv-type")?.value:page==="驾驶舱"?group:
+    page==="投资报告"?$("#iv-type")?.value:page==="驾驶舱"||page==="经营管理"?group:
     investor.pages.includes(page)?allFunds().find(f=>f.id===$("#iv-root")?.value)?.基金简称||$("#iv-root")?.selectedOptions[0]?.textContent:"";
    if(sectionTitle)item(name);
    here(sectionTitle||name);
@@ -91,9 +92,10 @@ const workspaceNav=(()=>{
   current.state={query,filter,advanced,number,size,post,work,projectView,fundView,
    facets:{...facets},docFilter:{...docFilter},chosenCategory,reading:view.classList.contains("reading"),scroll:view.scrollTop};
   current.state.lens=fundLens.capture(view);
-  current.state.blocks=Array.from(view.querySelectorAll(".rv-block,.iv-nest"),el=>el.open);
+  current.state.light=view.querySelector('[data-health][aria-pressed=true]')?.dataset.health;
+  current.state.blocks=Array.from(view.querySelectorAll(".rv-block,.iv-nest,.ir-life details,.ir-list details"),el=>el.open);
   current.state.branches=Array.from(view.querySelectorAll(".iv-toggle"),el=>el.getAttribute("aria-expanded")==="true");
-  current.state.scrolls=[...view.querySelectorAll(".tablewrap,.cy-board,.fl-body")].map(el=>[el.scrollLeft,el.scrollTop]);
+  current.state.scrolls=[...view.querySelectorAll(".tablewrap,.cy-board,.fl-body,.pm-track,.ir-list,.ir-life ol")].map(el=>[el.scrollLeft,el.scrollTop]);
   const [name,id]=current.path;
   if(!tabs.includes(name))return;
   workTabs.set(name,current);
@@ -212,7 +214,7 @@ function route(){
  try{values=location.hash.slice(1).split("/").map(decodeURIComponent)}
  catch{values=["首页"];notice("链接格式错误，已返回工作台")}
  [page,rid="",group="",sub="",detailMode=""]=values;
- if(!investor.pages.includes(page)&&page!=="募资管理"&&page!=="投后管理"&&page!=="财报总览"&&(!Object.hasOwn(db,page)||!Array.isArray(db[page])))page="首页";
+ if(!(page==="经营管理"&&typeof ops!=="undefined"&&ops.enabled())&&!investor.pages.includes(page)&&page!=="募资管理"&&page!=="投后管理"&&page!=="财报总览"&&(!Object.hasOwn(db,page)||!Array.isArray(db[page])))page="首页";
  if(!tabs.includes(page))tabs.push(page);
  for(const [n,,...kids] of groups)if(kids.includes(page))opened.add(n);
  if(proj()&&group==="投后管理"&&sub==="现金流"){group="权益管理";sub="资金流水";detailMode="post"}
@@ -238,14 +240,15 @@ function route(){
  if(sameFilter&&samePost)document.getElementById(sameFilter)?.focus({preventScroll:true});
  if(state?.reading&&$("#read-mode"))$("#read-mode").click();
  if(state?.lens)fundLens.restore(view,state.lens);
- if(state?.blocks)view.querySelectorAll(".rv-block,.iv-nest").forEach((el,i)=>{
+ if(state?.light)view.querySelector('[data-health="'+state.light+'"]')?.click();
+ if(state?.blocks)view.querySelectorAll(".rv-block,.iv-nest,.ir-life details,.ir-list details").forEach((el,i)=>{
   if(i<state.blocks.length)el.open=state.blocks[i];
  });
  if(state?.branches)view.querySelectorAll(".iv-toggle").forEach((el,i)=>{
   if(i<state.branches.length)investor.setBranch(el,state.branches[i]);
  });
  if(state?.scrolls){
-  view.querySelectorAll(".tablewrap,.cy-board,.fl-body").forEach((el,i)=>{
+  view.querySelectorAll(".tablewrap,.cy-board,.fl-body,.pm-track,.ir-list,.ir-life ol").forEach((el,i)=>{
    if(state.scrolls[i])el.scrollTo(...state.scrolls[i]);
   });
  }
@@ -345,7 +348,7 @@ function actions(r){
 }
 function listPage(){const rs=visibleRows();number=Math.max(1,Math.min(number,Math.ceil(rs.length/size)));const sliced=rs.slice((number-1)*size,number*size);const cols=(fields[page]||"名称").split(" "),edit=!readonly()||["项目跟进管理","股票变动"].includes(page);
  const content=proj()&&projectView==="阶段看板"?cloud.board(rs):((proj()&&projectView==="列表视图")||(fund()&&fundView==="列表视图"))?recordGrid.view(rs):fund()||proj()?'<div class="bar"><span>全部结果</span><span>共 <b>'+rs.length+'</b> 个'+(fund()?"基金":"项目")+'</span></div>'+sliced.map(card).join("")+(!rs.length?'<div class="empty">暂无数据</div>':""):table(["序号",...cols,...(edit?["操作"]:[])],sliced.map((r,i)=>[String((number-1)*size+i+1),...cols.map((k,j)=>j===0?page==="管理费缴费通知"?btn(first(r[k]),"fee-open",JSON.stringify([r.fundId,r.id]),"link"):btn(first(r[k]),"viewRow",r.id,"link"):esc(first(r[k]))),...(edit?[actions(r)]:[])]));
- const intro=fund()||proj()?'<div class="cy-intro list-intro"><h1>'+esc(pageLabel(page))+'</h1>'+cloud.views()+(fund()?btn("新增基金","new","","primary"):"")+'</div>':"";
+ const intro=fund()||proj()?'<div class="cy-intro list-intro"><h1>'+esc(pageLabel(page))+'</h1>'+cloud.views()+(fund()?btn("基金对比","ir-compare")+btn("新增基金","new","","primary"):"")+'</div>':"";
  return intro+(page==="管理费缴费通知"?feeDesk.summary(rs):"")+(fund()||proj()?cloud.summary(rs):"")+(proj()?panel(tabButtons(["全部项目","项目投后管理"],post?"项目投后管理":"全部项目","projectTab")+btn("财报收集进度","cyReports"),"cy-switch"):"")+toolbar()+panel((proj()?tabButtons(["阶段看板","卡片视图","列表视图"],projectView,"viewMode"):fund()?tabButtons(["卡片视图","列表视图"],fundView,"viewMode"):"")+content+(proj()&&projectView==="阶段看板"?"":pager(rs.length)))}
 function kv(r,keys){return '<div class="detailgrid">'+keys.map(k=>'<div><small>'+esc(k)+'</small>'+esc(first(r[k]))+'</div>').join("")+'</div>'}
 function currentGroups(){
@@ -403,14 +406,15 @@ document.addEventListener("keydown",e=>{
   $('header [data-a="collapse"]').focus();
  }else if($("#view.reading"))$("#read-mode")?.click();
 });
-function render(){menu();const content=page==="募资管理"?raiseDesk.screen():investor.pages.includes(page)?investor.screen(false,workspaceNav.source()):page==="投后管理"?cloud.aftercare():page==="财报总览"?statementAnalysis():page==="首页"?(typeof scopedReader==="function"&&scopedReader()?readerAdmin.home():dashboard()):page==="驾驶舱"?commandCenter.screen():page==="支付现金流"||groups.at(-1).slice(2).includes(page)?externalPage():["基础管理设置","业务流程设置"].includes(page)?settings():record()&&(fund()||proj())?detailPage(record()) :["文件分类配置","标签管理","行业图谱"].includes(page)?categories():page==="管理平台"?platformCards():reportSource[page]?ledgerPage():listPage();
+function render(){menu();const content=page==="经营管理"?ops.screen():page==="募资管理"?raiseDesk.screen():investor.pages.includes(page)?investor.screen(false,workspaceNav.source()):page==="投后管理"?cloud.aftercare():page==="财报总览"?statementAnalysis():page==="首页"?(typeof scopedReader==="function"&&scopedReader()?readerAdmin.home():dashboard()):page==="驾驶舱"?commandCenter.screen():page==="支付现金流"||groups.at(-1).slice(2).includes(page)?externalPage():["基础管理设置","业务流程设置"].includes(page)?settings():record()&&(fund()||proj())?detailPage(record()) :["文件分类配置","标签管理","行业图谱"].includes(page)?categories():page==="管理平台"?platformCards():reportSource[page]?ledgerPage():listPage();
  $("#view").dataset.page=page;
  $("#view").innerHTML=content;
+ if(page==="驾驶舱"&&typeof strategyDesk!=="undefined")strategyDesk.calculate();
  prepareReport();
  teamControls();
  workspaceNav.drawPath();
  revealActiveTabs();
- if(page==="数据穿透")portfolioMap.paint();
+ if(page==="数据穿透"||page==="经营管理")portfolioMap.paint();
 }
 function input(k,v,choices,required=false){
  const opts=choices||(k==="项目状态"?flowOrder():options[k])||(/^是否/.test(k)?["是","否"]:null),name=' name="'+esc(k)+'" '+(required?"required":"");
@@ -426,6 +430,16 @@ function modal(name,body,save=false,back=""){
  dialog.innerHTML='<form id="dialogForm"><h2>'+path+esc(name)+btn("×","dismiss")+'</h2><section>'+body+'</section><footer>'+btn("关闭","dismiss")+(save?' <button class="primary">保存</button>':"")+'</footer></form>';
  if(!save)formState=null;
  if(!dialog.open)dialog.showModal();
+ dialog.scrollTop=0;
+ dialog.querySelector("form>section").scrollTop=0;
+ dialog.querySelector("h2>button[data-a=dismiss]")?.setAttribute("aria-label","关闭窗口");
+ if(dialog.querySelector("#rs-brand")&&db.settings.reportIdentity){
+  for(const field of ["#rs-brand","#rs-theme"]){
+   const el=dialog.querySelector(field);
+   if(el){el.value=field==="#rs-brand"?db.settings.reportIdentity.brand:db.settings.reportIdentity.theme;el.disabled=true}
+  }
+  dialog.querySelector("#rs-brand").closest("label").insertAdjacentHTML("beforeend","<small>由机构模板统一设置</small>");
+ }
 }
 function editor(mode,r={}){
  const forms={follow:fields.项目跟进管理.split(" "),stock:["发生日期","操作类型","直接持股主体股数变化量（股）","交易方式","原币币种"],admit:["项目名称","项目经理","拟投资金额","出资主体","管理平台"],note:(subFields[sub]||"事项名称 状态 填写人 填写时间 备注").split(" ")};

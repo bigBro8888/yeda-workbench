@@ -76,7 +76,7 @@ const reportLibrary=(()=>{
    const groups=fundLens.groups(companies,mode);
    return h(mode)+reportCharts.bars(mode+" · 前十",groups.slice(0,10).map(g=>String(g.key)),groups.slice(0,10).map(g=>g.value),"万元")+table(["分类","企业数","穿透成本","占已知成本比重"],groups.map(g=>[esc(g.key),g.list.length,fmt(g.value),pct(cost&&g.value!=null?g.value/cost:null)]));
   };
-  const claims=(d.settings.policyClaims||[]).filter(c=>c.fund===root.id&&c.status==="已认定"&&(!annual||c.reviewed?.startsWith(String(year))));
+  const claims=(d.settings.policyClaims||[]).filter(c=>c.fund===root.id&&c.status==="已认定"&&(!cut||c.reviewed&&c.reviewed<=cut)&&(!annual||c.reviewed?.startsWith(String(year))));
   const target=number(root["返投目标金额（万元）"]),recognized=sum(claims,"amount");
   function attribution(){
    if(!exposure.length)return callout("没有成本完整的底层企业，无法拆分直投与间接投资。");
@@ -154,7 +154,12 @@ const reportLibrary=(()=>{
    const performanceYear=/^20\d\d$/.test(sub)?sub:day().slice(0,4);
    period=performanceYear+" 年绩效 · 返投累计至 "+day();
    select=selector([...new Set([day().slice(0,4),String(+day().slice(0,4)-1),...(d.settings.policyResults||[]).map(x=>x.period.slice(0,4))])],performanceYear);
-   body=h("返投完成情况")+callout("截至 "+day()+"，累计已认定返投 "+money(recognized)+"，"+(target>0?"完成目标的 "+pct(recognized/target)+"，距目标尚差 "+money(Math.max(0,target-recognized)):"目标未登记或非正，暂不计算完成率")+"。")+table(["目标","已认定","目标完成率","尚差金额"],[[fmt(target),fmt(recognized),pct(target>0?recognized/target:null),fmt(target>0?Math.max(0,target-recognized):null)]])+h("认定凭证")+table(["项目","地区","认定金额","凭证编号","认定时间"],claims.map(c=>[esc(d.直投项目管理.find(r=>r.id===c.project)?.项目名称||"档案缺失"),esc(c.region),fmt(c.amount),esc(c.evidence),esc(c.reviewed)]))+p("仅统计已审核的返投申报。目标由基金档案维护。")+policyDesk.report(d,root.id,performanceYear);
+   body=h("返投完成情况")+callout("截至 "+day()+"，累计已认定返投 "+money(recognized)+"，"+(target>0?"完成目标的 "+pct(recognized/target)+"，距目标尚差 "+money(Math.max(0,target-recognized)):"目标未登记或非正，暂不计算完成率")+"。")+table(["目标","已认定","目标完成率","尚差金额"],[[fmt(target),fmt(recognized),pct(target>0?recognized/target:null),fmt(target>0?Math.max(0,target-recognized):null)]])+h("认定凭证")+table(["项目","地区","认定金额","凭证编号","认定时间"],claims.map(c=>[esc(c.company||d.直投项目管理.find(r=>r.id===c.project)?.项目名称||"档案缺失"),esc(c.region),fmt(c.amount),esc(c.evidence),esc(c.reviewed)]))+p("仅统计复核通过的返投申报。目标由基金档案维护。")+
+    (claims.some(c=>c.calc)?h("协议核定明细")+p("按落地日匹配协议版本。认定上限为到位资金按协议比例折算后与单项上限取低值，按复核日计入累计。仅列示关联协议的记录，金额单位为万元。")+
+     table(["企业与地区","落地日","口径及协议","到资 × 比例","单项上限","可认定上限","实认金额"],claims.filter(c=>c.calc).map(c=>{
+      const x=c.calc;
+      return [esc(x.company+" · "+x.region),esc(x.landedOn),esc(x.scope+" · "+x.ref+" V"+x.revision),policyDesk.fmt(x.capital)+" × "+policyDesk.fmt(x.rate)+"%",x.cap==null?"未设":policyDesk.fmt(x.cap),policyDesk.fmt(x.limit),policyDesk.fmt(c.amount)];
+     })):"")+policyDesk.report(d,root.id,performanceYear);
   }else if(i===5){
    const today=day(),rank=level=>["低","中","高"].indexOf(level);
    const risks=projects.flatMap(r=>get(r,"重大风险事项").filter(intakeCore.openRisk).map(x=>({r,x})))

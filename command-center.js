@@ -46,7 +46,7 @@ const commandCenter=(()=>{
   const riskTable=()=>table(["项目","风险","级别","发生日期","处理"],risks.map(({p,r})=>[projectLink(p),esc(r.风险内容),esc(r.风险级别),esc(r.发生日期),go(intakeCore.riskState(r)||"查看","直投项目管理",p.id,"投后管理","重大风险事项","post")]));
   const taskTable=list=>table(["主体","报告期","负责人","截止日","状态"],list.map(t=>[esc(t.name),esc(t.period),esc(t.manager),esc(t.due),go(t.status,"投后管理","","报送任务",t.status)]));
   const feeTable=()=>table(["基金","缴付期间","应付","实付","状态"],fees.map(x=>[go(x.f.基金简称||x.f.基金名称,kind(x.f),x.f.id,"运营管理","基金管理费"),esc(x.缴付期间),cash(x[due]),cash(x[paid]),esc(x.状态)]));
-  const claimTable=()=>table(["申报基金","项目","地区","金额","凭证","状态","核对"],claims.map(c=>[esc(allFunds().find(f=>f.id===c.fund)?.基金名称||"—"),projectLink(db.直投项目管理.find(p=>p.id===c.project)),esc(c.region),cash(c.amount),esc(c.evidence),esc(c.status),btn("查看","cc-review",c.id,"link")]));
+  const claimTable=()=>scopedReader()?"<p>当前权限不含返投认定记录。</p>":returnDesk.ledger(claims,sub);
   const projects=()=>table(["项目","行业","阶段","负责人","底稿"],ps.map(p=>[projectLink(p),esc(p.清科行业||"—"),esc(p.项目状态),esc(p.项目经理),go("财务报表","直投项目管理",p.id,"财务情况","财务情况","post")+"　"+go("协议","直投项目管理",p.id,"投资流程","协议签订","pre")+"　"+go("文档","直投项目管理",p.id,"文档资料","文档资料","post")]));
   const metrics=[
    [["基金认缴",sum(fs,"基金认缴规模"),fundTable],["基金实缴",sum(fs,"基金实缴规模"),fundTable],["项目档案",ps.length,projects],["未关闭风险",risks.length,riskTable]],
@@ -74,7 +74,7 @@ const commandCenter=(()=>{
      panel((root?go("按投资人测算分配 →",kind(root),root.id,"运营管理","基金分配"):"选择单支基金后可进入按投资人分配。")+calculator()));
   }
   const chart=metrics.map(m=>'<button type="button" class="'+(selected===m?"selected":"")+'" data-a="cloudGo" data-v="'+esc(JSON.stringify(["驾驶舱",rid,current,m[0],detailMode]))+'">'+m[0]+'　↘<strong>'+(typeof m[1]==="string"?m[1]:cash(m[1]))+'</strong></button>').join("");
-  return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>金额单位 · 万元　/　'+(root?"单支基金与关联项目":index===0&&!scopedReader()?"组合按季度合并，当前档案逐支汇总":"全库逐档加总，含母子基金，未抵销内部投资")+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div></div>'+(index===0&&!scopedReader()?strategyDesk.leadership(root,fs,sub):'')+'<div class="cc-grid">'+chart+'</div><div class="bar"><h3>'+selected[0]+' · 明细</h3>'+(index===2?go("管理报送","投后管理","","报送任务"):index===4?btn("申报返投","cc-claim","","primary"):"")+'</div>'+selected[2]()+(index===4?'<p>仅已设置目标的 '+targets.length+' 支基金参与完成率计算。返投目标在基金编辑页维护。</p>'+(selected[2]===claimTable?"":claimTable()):""))+(index===4?(scopedReader()?"":strategyDesk.policy(root,fs))+policyDesk.dashboard(root):"")+(index===1&&root?panel(fundLens.view(db,root)):"")+(index===0&&!root?'<details><summary>更多统计与分析</summary>'+cloud.mix()+cockpit()+overview()+'</details>':"");
+  return '<div class="cy-intro"><div><h1>经营驾驶舱</h1><span>金额单位 · 万元　/　'+(root?"单支基金与关联项目":index===0&&!scopedReader()?"组合按季度合并，当前档案逐支汇总":"全库逐档加总，含母子基金，未抵销内部投资")+'</span></div>'+select+'</div>'+panel('<div class="bar iv"><div class="pills">'+tabs+'</div></div>'+(index===0&&!scopedReader()?strategyDesk.leadership(root,fs,sub):'')+'<div class="cc-grid">'+chart+'</div>'+(index===4&&!scopedReader()?returnDesk.controls():"")+'<div class="bar"><h3>'+selected[0]+' · 明细</h3>'+(index===2?go("管理报送","投后管理","","报送任务"):"")+'</div>'+selected[2]()+(index===4?'<p>仅已设置目标的 '+targets.length+' 支基金参与完成率计算。返投目标在基金编辑页维护。</p>'+(selected[2]===claimTable||scopedReader()?"":"<h3>全部申报记录</h3>"+claimTable()):""))+(index===4&&!scopedReader()?strategyDesk.policy(root,fs)+policyDesk.dashboard(root):"")+(index===1&&root?panel(fundLens.view(db,root)):"")+(index===0&&!root?'<details><summary>更多统计与分析</summary>'+cloud.mix()+cockpit()+overview()+'</details>':"");
  }
  document.addEventListener("change",e=>{if(e.target.id==="cc-fund")navigate("驾驶舱",e.target.value,group,sub,detailMode)});
  document.addEventListener("click",async e=>{
@@ -88,18 +88,6 @@ const commandCenter=(()=>{
     const result=model(Object.fromEntries(fields.map(f=>[f.name,f.value===""?NaN:+f.value])));
     $("#cc-result").innerHTML=table(["返还本金","优先收益","投资人超额收益","管理人分成","管理费"],[Object.values(result).map(cash)]);return;
    }
-   if(a==="claim"){
-    const select=(list,k,selected)=>'<select name="'+k+'">'+list.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===selected?"selected":"")+'>'+esc(r.基金名称||r.项目名称)+'</option>').join("")+'</select>';
-    return modal("返投申报",'<div class="in-fields"><label>基金'+select(allFunds(),"fund",rid)+'</label><label>项目'+select(db.直投项目管理,"project")+'</label><label>地区<input name="region"></label><label>申报金额（万元）<input type="number" name="amount" step="any"></label><label>凭证编号<input name="evidence"></label><label>认定依据<textarea name="basis"></textarea></label></div>'+btn("提交复核","cc-submit","","primary"));
-   }
-   if(a==="review"){
-    const c=db.settings.policyClaims.find(x=>x.id===id);
-    return modal("返投认定",table(["项目","内容"],[["地区",esc(c.region)],["金额（万元）",cash(c.amount)],["凭证编号",esc(c.evidence)],["认定依据",esc(c.basis)],["申报",esc(c.author+" · "+c.date)],["状态",esc(c.status)]])+(c.status==="待审核"?'<label>认定意见<textarea id="cc-reason"></textarea></label>'+btn("退回","cc-decline",id)+btn("确认认定","cc-recognize",id,"primary"):'<p>'+esc(c.reviewer+" · "+c.reviewed+" · "+c.reason)+'</p>'));
-   }
-   if(a==="submit"){
-    const values=Object.fromEntries(new FormData($("#dialogForm")));
-    await intakeDesk.mutation({...values,action:"claim",amount:Number(values.amount)});
-   }else await intakeDesk.mutation({action:a,id,reason:$("#cc-reason").value});
   }catch(err){showFailure(err)}finally{el.disabled=false}
  });
  return {screen,aggregates,model};

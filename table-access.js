@@ -21,7 +21,7 @@
  const watch=t=>{
   if(t.closest(".qr,.rs-proof"))return;
   resize.observe(t);
-  const mobile=t.closest(".qt,.sourcing,.cp-book,.cp-lp")||t.closest(".op,#modal")&&document.querySelector("#view[data-page=经营管理]")&&!t.closest(".op-slide");
+  const mobile=t.closest(".qt,.sourcing,.cp-book,.cp-lp,.rt-ledger,.rt-rules")||t.closest(".op,#modal")&&document.querySelector("#view[data-page=经营管理]")&&!t.closest(".op-slide");
   if(mobile)t.classList.add("op-cards");
   if(mobile||t.closest(".ir-versions,#watch-trail")){
    for(const row of t.tBodies[0]?.rows||[]){

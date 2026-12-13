@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -236,12 +236,14 @@ const demoData=(()=>{
   n.基金管理费.reverse();n.基金分配.reverse();
   const projects=n.已投项目信息.map(x=>d.直投项目管理.find(p=>p.id===x.关联档案));
   for(const year of [2025,2026]){
-   const basis={fund:r.id,fundName:r.基金名称,status:"已认定",reviewed:year+"-09-25",period:String(year),evidence:"模拟项目落地台账 "+year};
+   const basis={fund:r.id,fundName:r.基金名称,status:"已认定",reviewed:year+"-10-15",period:String(year),evidence:"模拟项目落地台账 "+r.基金编号+"-"+year,author:person,reviewer:"运营管理部",date:year+"-10-09",basis:"招商考核台账与落地回执",reason:"已核对证明"};
    d.settings.policyResults.push({...basis,id:r.id+"-goal"+year,target:true,landed:projects.length+1,jobs:500,tax:300,capital:6000});
    for(const [j,p] of projects.entries()){
-    const record={...basis,project:p.id,key:investor.entityKey(p),company:p.企业全称,industry:p.清科行业,region:p.运营主体所在地,period:year+"Q3"};
-    d.settings.policyResults.push({...record,id:"actual"+year+r.id+p.id,target:false,stage:"已投产",landedOn:year+"-05-16",jobs:106+33*j,tax:72+38*j,capital:1350+450*j});
-    d.settings.policyClaims.push({...record,id:"claim"+year+r.id+p.id,amount:Math.round(n.已投项目信息[j]["累计已投金额（万元）"]*.35)});
+    if(d.settings.policyResults.some(x=>x.project===p.id&&x.fund!==r.id))continue;
+    if(mode==="returns"&&i===0&&year===2025&&j>0)continue;
+    const record={...basis,evidence:basis.evidence+"-"+p.id,project:p.id,key:investor.entityKey(p),company:p.企业全称,industry:p.清科行业,region:p.运营主体所在地,period:year+"Q3"};
+    d.settings.policyResults.push({...record,id:"actual"+year+r.id+p.id,target:false,stage:"已投产",landedOn:(mode==="returns"&&i===0&&j>0?2026:2025)+"-05-16",jobs:106+33*j,tax:72+38*j,capital:1350+450*j});
+    if(year===2025&&!(i===0&&(mode==="returns"||p.id==="P15")))d.settings.policyClaims.push({...record,evidence:"FT-"+r.基金编号+"-"+p.id,id:"claim"+year+r.id+p.id,amount:Math.round(n.已投项目信息[j]["累计已投金额（万元）"]*.35)});
    }
   }
  }
@@ -352,7 +354,7 @@ const demoData=(()=>{
     t.submissions=[filing];cfg.intake.push(t);
    }
   }
-  cfg.policyClaims.push({id:"claim-review",fund:"自管基金0",project:"P15",region:"青岛",amount:240,status:"待审核",evidence:"模拟落地凭证 2026-12",author:manager(1),date:"2026-12-01"});
+  if(mode!=="returns")cfg.policyClaims.push({id:"claim-review",fund:"自管基金0",project:"P15",region:"青岛",amount:240,status:"待审核",evidence:"模拟落地凭证 2026-12",author:manager(1),date:"2026-12-01"});
   for(const [j,r] of [d.自管基金[5],d.参股基金[0]].entries()){
    cfg.intake.push({id:"fund-task-"+j,kind:"子基金",name:r.基金名称,manager:r.基金经理,target:r.id,period:"2026Q4",due:"2027-01-20",history:[{actor,date:"2026-12-01",label:"创建任务"}],status:"待填报"});
   }
@@ -527,6 +529,20 @@ const demoData=(()=>{
   d.直投项目管理.find(p=>p.id==="P3").出资主体=future.基金简称;
   capitalBook.apply(d,{action:"capPlan",project:"P3",fund:future.id,amount:1800,basis:"投委会会议纪要 2026-10 第 12 号",decision:m.id},user,"2026-10-28","cap-allocation");
  }
+ function returnExamples(d){
+  const writer={name:"陈思齐",role:"经办人"},reviewer={name:"周予安",role:"审批人"};
+  const fund=d.自管基金[0].id;
+  const rule=(v,date,rate,cap)=>{
+   const id="rule-"+v;
+   intakeCore.apply(d,{action:"ruleFile",fund,scope:"YT-01",ref:"DEMO-FT-"+v,regions:"烟台",start:date,rate,cap,basis:"演示协议第 "+(v+3)+" 条，按经核定的区内到资折算。"},writer,date,id);
+   intakeCore.apply(d,{action:"ruleApprove",id,reason:"核准协议版本及适用地区"},reviewer,date,"verify-"+id);
+  };
+  rule(1,"2025-01-01",50,1000);
+  intakeCore.apply(d,{action:"claim",fund,source:"actual2025"+fund+"P0",amount:675,evidence:"FT-2025-001",basis:"已核准到资及银行证明"},writer,"2025-10-22","ft-1");
+  intakeCore.apply(d,{action:"recognize",id:"ft-1",reason:"已核对落地时间和到资证明"},reviewer,"2025-10-23","review-ft-1");
+  rule(2,"2026-01-01",75,1200);
+  intakeCore.apply(d,{action:"claim",fund,source:"actual2026"+fund+"P7",amount:1200,evidence:"FT-2026-002",basis:"落地回执及到资报告，按单项上限申报。"},writer,"2026-10-28","ft-2");
+ }
  function create(){
   const d=seed(),fs=[...d.自管基金,...d.参股基金];
   d.notes={daily:[]};d.settings={receipts:[],collaboration:[],policyClaims:[],policyResults:[],intake:[],industryMonitor:{code:"C34",name:"通用设备制造业",keywords:"装备,制造,精密",limit:10}};
@@ -543,6 +559,7 @@ const demoData=(()=>{
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
+  if(mode==="returns")returnExamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
   if(["indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";

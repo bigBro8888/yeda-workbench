@@ -623,23 +623,9 @@ const intakeCore=(()=>{
    }
    return;
   }
-  if(action==="claim"||action==="recognize"||action==="decline"){
-   const claims=db.settings.policyClaims??=[];
-  if(action==="claim"){
-    const f=[...db.自管基金,...db.参股基金].find(x=>x.id===b.fund);
-    const p=db.直投项目管理.find(x=>x.id===b.project);
-    check(writer&&f&&p,"请选择有效基金及项目");
-    check(typeof b.amount==="number"&&Number.isFinite(b.amount)&&b.amount>0&&b.amount<1e13,"请填写有效的返投金额");
-    for(const v of [b.region,b.evidence,b.basis])check(typeof v==="string"&&v.trim()&&v.length<=500,"请填写地区、依据及凭证编号");
-    check(!claims.some(x=>x.evidence===b.evidence.trim()&&x.status!=="已退回"),"该凭证已有申报，请核对重复认定");
-    claims.unshift({id,fund:f.id,project:p.id,amount:b.amount,region:b.region.trim(),evidence:b.evidence.trim(),basis:b.basis.trim(),author:actor,date:today,status:"待审核"});
-   }else{
-    const item=claims.find(x=>x.id===b.id);
-    check(item&&item.status==="待审核"&&(admin||user.role==="审批人")&&(user.local||actor!==item.author),"须由另一位审批人或管理员复核");
-    check(typeof b.reason==="string"&&b.reason.trim()&&b.reason.length<=500,"请填写认定意见");
-    Object.assign(item,{status:action==="recognize"?"已认定":"已退回",reason:b.reason,reviewer:actor,reviewed:today});
-   }
-   return;
+  if(["ruleFile","ruleApprove","ruleReject","claim","recognize","decline"].includes(action)){
+   const engine=typeof require==="function"&&typeof module!=="undefined"?require("./policy.js"):policyDesk;
+   return action.startsWith("rule")?engine.manageRule(db,b,user,today,id):engine.claim(db,b,user,today,id);
   }
   if(action==="create"){
    check(writer,"无下发权限");

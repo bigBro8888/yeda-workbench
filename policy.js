@@ -18,6 +18,109 @@ const policyDesk=(()=>{
   const read=(...keys)=>keys.map(k=>number(r[k])).find(x=>x!==null)??null;
   return {note:r.报表类型+(rmb?"":" · 非明确人民币，税费留空"),id:r.id,jobs:read("其中区内就业人数"),tax:rmb?read("其中区内缴纳税费"):null,totalJobs:read("就业人数","从业人数"),totalTax:rmb?read("缴纳税费","本年累计纳税额"):null};
  }
+ // Approved versions are immutable. The last effective version governs the landing date,
+ // while recognition enters cumulative totals on the review date.
+ const rules=d=>d.settings.returnRules||[];
+ const claims=d=>d.settings.policyClaims||[];
+ const norm=x=>String(x||"").normalize("NFKC").replace(/\s+/g,"").toUpperCase();
+ const dateOk=x=>typeof x==="string"&&/^20\d\d-\d\d-\d\d$/.test(x)&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString().slice(0,10)===x;
+ const versions=(d,fund)=>rules(d).filter(x=>x.fund===fund&&x.status==="已核准").sort((a,b)=>b.start.localeCompare(a.start));
+ const at=(d,fund,date)=>versions(d,fund).find(r=>r.start<=date);
+ function units(x,label){
+  const s=String(x??"").trim();
+  required(/^\d{1,11}(\.\d{1,4})?$/.test(s),label+"须为非负数，最多四位小数");
+  const [a,b=""]=s.split(".");
+  return BigInt(a)*10000n+BigInt(b.padEnd(4,"0"));
+ }
+ function manageRule(d,b,user,today,id){
+  const list=d.settings.returnRules??=[],admin=user.role==="管理员",actor=user.name;
+  if(b.action==="ruleFile"){
+   const f=[...d.自管基金,...d.参股基金].find(x=>x.id===b.fund);
+   required(f&&(admin||user.role==="经办人"),"请由经办人或管理员选择基金");
+   required(valid(b.scope)&&norm(b.scope)&&valid(b.ref,160)&&valid(b.basis,500),"请填写认定口径编码、协议编号和条款依据");
+   const last=versions(d,f.id)[0];
+   required(!last||norm(last.scope)===norm(b.scope),"同一基金换版须沿用原认定口径");
+   required(!list.some(r=>r.fund===f.id&&r.status==="待复核"),"该基金已有待复核的协议版本");
+   required(dateOk(b.start)&&(!last||b.start>last.start),"生效日须晚于上一版本的生效日");
+   required(!b.end||dateOk(b.end)&&b.end>=b.start,"截止日不能早于生效日");
+   required(valid(b.regions,500),"请填写适用地区");
+   const regions=b.regions.split(/[,，、\n]/).map(v=>v.trim()).filter(Boolean);
+   required(regions.length&&regions.length===new Set(regions.map(norm)).size,"请填写不重复的适用地区");
+   const rate=units(b.rate,"认定比例"),cap=b.cap===""||b.cap==null?null:units(b.cap,"单项上限");
+   required(rate>0n&&rate<=100000000n&&(cap===null||cap>0n),"比例须大于 0 且不超过 10000%，上限须为正数或留空");
+   list.unshift({id,fund:f.id,fundName:f.基金名称,scope:norm(b.scope),ref:b.ref.trim(),basis:b.basis.trim(),regions,
+    start:b.start,end:b.end||"",rate:Number(b.rate),cap:cap===null?null:Number(b.cap),revision:(last?.revision||0)+1,author:actor,date:today,status:"待复核"});
+   return;
+  }
+  const r=list.find(v=>v.id===b.id);
+  required(r?.status==="待复核"&&(admin||user.role==="审批人")&&(user.local||actor!==r.author),"须由其他审批人或管理员复核协议");
+  required(valid(b.reason,500),"请填写复核意见");
+  const ok=b.action==="ruleApprove";
+  if(ok){
+   required([...d.自管基金,...d.参股基金].some(f=>f.id===r.fund),"基金档案已移除");
+   required(!claims(d).some(c=>c.fund===r.fund&&c.status==="已认定"&&c.calc?.landedOn>=r.start),"生效日会覆盖已认定项目，请核对历史版本");
+  }
+  Object.assign(r,{status:ok?"已核准":"已退回",reviewer:actor,reviewed:today,reason:b.reason.trim()});
+ }
+ function quote(d,fund,source,today){
+  const row=source&&records(d).find(x=>x.id===source);
+  required(row&&row.fund===fund&&row.status==="已认定"&&!row.target&&["已落地","已投产"].includes(row.stage),"请选择本基金已认定的落地或投产记录");
+  const p=d.直投项目管理.find(x=>x.id===row.project);
+  required(p&&entity(p)===row.key,"企业标识已变化，请先核对招商档案");
+  required(dateOk(row.landedOn)&&row.landedOn<=today&&dateOk(row.reviewed)&&row.reviewed<=today,"请核对落地日期及招商复核时间");
+  const peers=records(d).filter(x=>!x.target&&x.fund===fund&&x.status==="已认定"&&x.key===row.key&&x.landedOn);
+  required(peers.every(x=>x.landedOn===row.landedOn&&norm(x.region)===norm(row.region)),"同期或跨期落地日期、地区不一致，请先核对招商档案");
+  const rule=at(d,fund,row.landedOn);
+  required(rule&&(!rule.end||row.landedOn<=rule.end),"落地日不在有效协议期间内");
+  required(rule.regions.some(x=>norm(x)===norm(row.region)),"落地区域不在 V"+rule.revision+" 约定范围内");
+  const base=units(row.capital,"到位资金");
+  const weighted=base*units(rule.rate,"认定比例")/1000000n;
+  const cap=rule.cap==null?weighted:units(rule.cap,"单项上限");
+  const limit=weighted<cap?weighted:cap;
+  required(limit>0n&&limit<=999999999999999n,"可认定金额须大于零且在支持的金额范围内");
+  return {source:row.id,period:row.period,project:p.id,key:row.key,company:row.company,region:row.region,landedOn:row.landedOn,
+   proof:row.evidence,capital:row.capital,scope:rule.scope,rule:rule.id,revision:rule.revision,ref:rule.ref,start:rule.start,end:rule.end,
+   rate:rule.rate,cap:rule.cap,limit:Number(limit)/10000};
+ }
+ function checkOnce(d,c,ignore){
+  for(const x of claims(d)){
+   if(x===ignore||x.status==="已退回")continue;
+   required(norm(x.evidence)!==norm(c.evidence),"该凭证已有申报，请核对重复认定");
+   const key=x.key||x.calc?.key||entity(d.直投项目管理.find(p=>p.id===x.project)||{id:x.project});
+   const sameScope=x.calc&&c.calc?norm(x.calc.scope)===norm(c.calc.scope):x.fund===c.fund;
+   required(!sameScope||!(x.project===c.project||norm(key)===norm(c.key)),"同一认定口径已有该落地项目的申报或认定，请核对原记录");
+  }
+ }
+ function claim(d,b,user,today,id){
+  const list=d.settings.policyClaims??=[],actor=user.name,admin=user.role==="管理员";
+  const fund=k=>[...d.自管基金,...d.参股基金].find(x=>x.id===k);
+  if(b.action==="claim"){
+   const f=fund(b.fund);
+   required(f&&(admin||user.role==="经办人"),"请选择有效基金及项目");
+   const calc=versions(d,f.id).length||b.source?quote(d,f.id,b.source,today):null;
+   const p=d.直投项目管理.find(x=>x.id===(calc?calc.project:b.project)),region=calc?calc.region:b.region;
+   required(p&&valid(region)&&valid(b.evidence,500)&&valid(b.basis,500),"请填写项目、地区、依据及凭证编号");
+   const amount=units(b.amount,"申报金额");
+   required(amount>0n&&(!calc||amount<=units(calc.limit,"可认定金额")),calc?"申报金额须为正且不能超过可认定上限 "+fmt(calc.limit)+" 万元":"请填写有效的返投金额");
+   const item={id,fund:f.id,project:p.id,key:entity(p),company:name(p),amount:Number(b.amount),region:region.trim(),evidence:b.evidence.trim(),
+    basis:b.basis.trim(),author:actor,date:today,status:"待审核",...(calc?{calc}:{})};
+   checkOnce(d,item);list.unshift(item);return;
+  }
+  const item=list.find(x=>x.id===b.id);
+  required(item&&item.status==="待审核"&&(admin||user.role==="审批人")&&(user.local||actor!==item.author),"须由另一位审批人或管理员复核");
+  required(valid(b.reason,500),"请填写认定意见");
+  const ok=b.action==="recognize";
+  if(ok){
+   const p=d.直投项目管理.find(x=>x.id===item.project);
+   required(fund(item.fund)&&p&&(!item.key||item.key===entity(p)),"基金或项目档案已变化，请退回重报");
+   if(item.calc){
+    const updated=quote(d,item.fund,item.calc.source,today);
+    required(Object.keys(updated).every(k=>updated[k]===item.calc[k]),"协议或落地依据已变化，请退回重报");
+   }else required(!versions(d,item.fund).length,"协议已启用，请退回后关联落地记录重报");
+   checkOnce(d,{...item,key:entity(p)},item);
+  }
+  Object.assign(item,{status:ok?"已认定":"已退回",reason:b.reason.trim(),reviewer:actor,reviewed:today});
+ }
  function apply(d,b,user,today,id){
   const list=d.settings.policyResults??=[],actor=user.name,admin=user.role==="管理员";
   if(b.action==="impactApprove"||b.action==="impactReject"){
@@ -167,7 +270,7 @@ const policyDesk=(()=>{
    }catch(err){showFailure(err)}finally{el.disabled=false}
   });
  }
- return {apply,model,finance,columns,fmt,dashboard,report};
+ return {manageRule,claim,quote,versions,rules,apply,model,finance,columns,fmt,dashboard,report};
 
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=policyDesk;

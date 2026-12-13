@@ -1,0 +1,14 @@
+.rt-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:18px 0 12px}
+.rt-tools>div{margin-right:auto}
+.rt-tools strong{display:block;color:#18345a;font-size:16px}
+.rt-tools span,.rt-rules p,.rt-quote small{display:block;color:#566b84;font-size:13px;line-height:1.7}
+.rt-rules{border-top:1px solid #dde6f2;padding:12px 0}
+.rt-rules summary{color:#174677;font-weight:600;font-size:14px}
+.rt-rules[open] summary{margin-bottom:12px}
+.rt-rules input{width:auto}
+.rt-quote{border-left:3px solid #2871d9;background:#f2f7fe;padding:14px 18px;color:#163962;line-height:1.6;margin:12px 0;overflow-wrap:anywhere}
+.rt-quote p{margin:4px 0;color:#3c536c}
+.rt-quote b{color:#126c67}
+#rt-form label{display:grid;gap:6px;margin:10px 0;min-width:0}
+#rt-form :is(select,input,textarea){width:100%;max-width:100%;min-width:0}
+.rt-error{padding:10px;background:#fff6ea;color:#93440b}

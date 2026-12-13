@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -522,7 +522,7 @@ const demoData=(()=>{
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals","governance","capital"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance","capital","allocation"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
   d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
   if(mode==="governance"){
@@ -619,7 +619,18 @@ const demoData=(()=>{
  // Render documents and ledger snapshots after the workspace binds db.
  function documents(d){
   ledgerNotes(d);
-  if(mode==="capital")capitalExamples(d);
+  if(["capital","allocation"].includes(mode))capitalExamples(d);
+  if(mode==="allocation"){
+   const fund=d.自管基金[1].id,w=(action,body,date,id)=>waterfall.apply(d,{action,fund,...body},{role:"管理员",name:action==="lpReview"?"陆宁":"沈清和"},date,id);
+   const decline=d.notes[fund].基金估值.find(x=>x.定期估值季度==="2025Q3");
+   decline["汇兑损益（万元）"]=-12.5;
+   decline["估值损益（万元）"]=round(decline["估值损益（万元）"]+9.5);
+   const income=(cut,reference)=>w("distribution",{cut,reference,mode:"income",proceeds:"240"},cut,reference);
+   income("2026-10-10","SY-2026-10");
+   w("lpTransfer",{date:"2026-11-01",from:"lp-1-1",to:"lp-1-2",amount:1200,reference:"ZR-2026-01",basis:"合伙人会议第六号决议 · 补充协议第三条"},"2026-11-01","move-1");
+   w("lpReview",{id:"move-1",opinion:"已核对双方签章、名册和生效条款"},"2026-11-02","audit-1");
+   income("2026-11-15","SY-2026-11");
+  }
   // Each archive folder has a downloadable source document backed by its own record.
   for(const r of [...d.自管基金,...d.参股基金,...d.直投项目管理]){
    const n=d.notes[r.id],fund=!!r.基金名称;

@@ -10,3 +10,30 @@
 #cp-preview{color:#14625d;background:#eef8f6;padding:10px 12px;border-radius:6px}
 #cp-preview:empty{display:none}
 @media(max-width:640px){.cp-totals{grid-template-columns:1fr 1fr}.cp-totals>div{padding:0 12px}.cp-totals strong{font-size:18px}}
+.wf-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:#516682}
+.wf-book>.wf-tools{margin-top:12px}
+.wf-tools input{padding:6px 9px;border-radius:5px;border:1px solid #ced8e6;color:#1b395f}
+.wf-book b,.wf-source b{color:#173e75;font-variant-numeric:tabular-nums}
+.wf-source{padding:14px 0;margin-bottom:10px;border-block:1px solid #dae4f0}
+.wf-source summary{color:#2355a5;cursor:pointer;font-size:14px}
+.wf-source[open] summary{margin-bottom:12px}
+#wf-result:not(:empty){border-top:1px solid #d4dfed;margin-top:16px;padding-top:6px}
+.wf-book .cp-late{white-space:normal}
+
+.pf-book .cp-totals button{font:inherit;padding:0;color:#164f93;border-radius:0;border-bottom:1px dotted #8daac8}
+.pf-split{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);gap:28px}
+.pf-split h3{margin:0 0 12px}
+.pf-row,.pf-bar{font-size:13px;color:#415571;display:flex;align-items:center;justify-content:space-between}
+.pf-row{padding:3px 0;border-bottom:1px solid #edf1f6}
+.pf-row:last-child,.pf-bar:last-child{font-weight:600}
+.pf-bar i{position:relative;flex:1;margin:0 8px;height:9px;background:linear-gradient(to right,#f0f4f9 49.7%,#97aac4 49.7% 50.3%,#f0f4f9 50.3%)}
+.pf-bar em{position:absolute;left:50%;height:100%;background:#257ca0}
+.pf-bar em.pf-minus{left:auto;right:50%;background:#bd663d}
+.pf-bar span{min-width:92px}
+.pf-bar button,.pf-row button{min-width:76px;text-align:right;font-variant-numeric:tabular-nums}
+.pf-alert{border-left:3px solid #cc8744;background:#fff8ef;padding:8px 14px;color:#834410}
+@media(max-width:950px){.pf-split{grid-template-columns:minmax(0,1fr)}}
+
+.pf-book select{border:1px solid #cfdbeb;border-radius:5px;background:#fff;color:#1e416f;padding:6px 10px;margin-left:8px}
+.sd-kpi strong [data-a="perf-proof"],.sd-report [data-a="perf-proof"]{color:#164f93;font:inherit;padding:0;text-decoration:underline dotted #8daac8;text-underline-offset:4px}
+@media print{.sd-report [data-a="perf-proof"]{color:inherit;text-decoration:none}}

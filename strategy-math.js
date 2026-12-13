@@ -23,7 +23,9 @@ const strategyMath=(()=>{
    const perf=(d.notes[f.id]?.基金业绩||[]).filter(x=>quarterly.index(x.基金季度)===q);
    return {f,graph,...a,moic:perf.length===1?val(perf[0].MOIC):null};
   });
-  const roots=rows.filter(x=>!nested.has(x.f)),excluded=rows.filter(x=>nested.has(x.f));
+  // Do not let a pre-formation proposal hide the returns of operating funds.
+  const pending=rows.filter(x=>!nested.has(x.f)&&x.f.基金状态==="募集期"&&!x.f.成立时间&&val(x.f.基金实缴规模)===0&&!x.flows.length&&!x.rejected.length&&x.close==null&&!x.graph.rows.length&&!(d.notes[x.f.id]?.现金流||[]).length);
+  const roots=rows.filter(x=>!nested.has(x.f)&&!pending.includes(x)),excluded=rows.filter(x=>nested.has(x.f));
   for(const {graph} of roots)for(const c of graph.companies){
    const k=investor.entityKey(c.p);
    if(!companies.has(k))companies.set(k,{p:c.p,paths:[]});
@@ -34,7 +36,7 @@ const strategyMath=(()=>{
   if(cycle)issues.add("存在循环持有关系，已暂停汇总。请先修正来源档案。");
   const capital=cycle?null:total(roots,"capital"),paid=cycle?null:total(roots,"paid"),nav=cycle?null:total(roots,"close");
   const ok=capital>0&&paid!=null&&nav!=null&&roots.every(r=>r.tvpi!=null);
-  return {rows,roots,excluded,entities:cycle?[]:entities,cut,capital,paid,nav:ok?nav:null,
+  return {rows,roots,excluded,pending,entities:cycle?[]:entities,cut,capital,paid,nav:ok?nav:null,
    irr:ok?fundReturns.xirr([...roots.flatMap(r=>r.flows.map(x=>[x.date,x.value])),[cut,nav]]):null,
    tvpi:ok?(nav+paid)/capital:null,dpi:capital>0&&paid!=null?paid/capital:null,
    delta:ok?total(roots,"delta"):null,issues:[...issues]};

@@ -35,7 +35,7 @@ const capitalDesk=(()=>{
  function accounts(f){
   const rows=db.notes[f.id]?.["认缴/实缴信息"]||[];
   if(!rows.length)return "";
-  return open("投资人账户","每支基金分别维护认缴协议、缴款和分配。点击投资人查看对应的协议和资金记录。",fundLink(f,"核对缴款进度","缴款通知"),table(["投资人","协议编号","认缴（万元）","实缴（万元）","未实缴（万元）","操作"],rows.map(n=>{
+  return open("投资人账户","每支基金分别维护认缴协议、缴款和分配。点击投资人查看对应的协议和资金记录。",'<div>'+jump("份额转让与分配",db.自管基金.includes(f)?"自管基金":"参股基金",f.id,"运营管理","基金分配")+fundLink(f,"核对缴款进度","缴款通知")+"</div>",table(["投资人","协议编号","认缴（万元）","实缴（万元）","未实缴（万元）","操作"],rows.map(n=>{
    const c=contract(f,n),limit=cashAudit.cents(n["认缴金额（万元）"]),paid=cashAudit.cents(n["实缴金额（万元）"]);
    return [act(n.投资人名称,"lp",[f.id,n.id]),esc(c?.contract||"台账登记"),fmt(limit),fmt(paid),fmt(limit!=null&&paid!=null?limit-paid:null),act("对账明细","lp",[f.id,n.id])];
   })));

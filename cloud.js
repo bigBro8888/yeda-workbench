@@ -70,6 +70,7 @@ const cloud = (() => {
    mode.add(new Option("投决演示","deals"));
    mode.add(new Option("治理演示","governance"));
    mode.add(new Option("资金演示","capital"));
+   mode.add(new Option("分配演示","allocation"));
    if(demoData.mode==="restore"||localStorage.getItem("yeda.showcase.restore.v1"))mode.add(new Option("恢复演练","restore"));
    if(demoData.hasPrevious)mode.add(new Option("上版演示","previous"));
    mode.add(new Option("本地档案","0"));

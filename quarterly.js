@@ -136,7 +136,7 @@ const quarterly=(()=>{
  const measured=(v,i)=>amount(v)==null?"—":precise(v)+units(i);
  const sourceRows=(n,q)=>(n.基金业绩||[]).filter(r=>index(r.基金季度)===q);
  function audit(d,root,q,i,sample=false){
-  const n=d.notes[root.id]||{},k=keys[i],rows=sourceRows(n,q);
+  const n=d.notes[root.id]||{},k=i===6?"RVPI（%）":keys[i],rows=sourceRows(n,q);
   const actual=rows.length===1?amount(rows[0][k]):null;
   const go=section=>sample?"":btn("打开"+section,"qr-source",section,"link");
   const series=[q,q-1,q-4].map((period,j)=>{
@@ -147,14 +147,15 @@ const quarterly=(()=>{
   let html='<div class="qr-proof"><p>'+esc(root.基金名称)+' · '+qname(q)+(sample?" · 独立示例":"")+'</p><h3>基金业绩 / '+esc(k)+'　'+go("基金业绩")+'</h3>'+
    table(["对比","季度","登记值","本期减对比期","取值依据"],series);
   if(rows.length)html+=table(["本期原始记录","季度原文","字段原值"],rows.map((r,j)=>[j+1,esc(r.基金季度),esc(r[k]??"—")]));
-  const rule=["项目投资成本沿用业绩登记值，投资人实缴与项目投资成本口径不同。","项目回款沿用业绩登记值，基金向投资人的分配不等于项目回款。","净 IRR 按实际日期年化，实缴为负，分配和期末净资产为正，以 365 天为一年求净现值为零的收益率。","DPI = 累计分配 ÷ 累计实缴 × 100%","TVPI =（累计分配 + 期末净资产）÷ 累计实缴 × 100%","MOIC 沿用业绩登记的投资倍数，未用基金净资产或 TVPI 替代。"][i];
+  const rule=["项目投资成本沿用业绩登记值，投资人实缴与项目投资成本口径不同。","项目回款沿用业绩登记值，基金向投资人的分配不等于项目回款。","净 IRR 按实际日期年化，实缴为负，分配和期末净资产为正，以 365 天为一年求净现值为零的收益率。","DPI = 累计分配 ÷ 累计实缴 × 100%","TVPI =（累计分配 + 期末净资产）÷ 累计实缴 × 100%","MOIC 沿用业绩表登记的投资倍数，未提供统一的投资成本和退出分子口径，无法独立复算。","RVPI = 期末净资产 ÷ 累计实缴 × 100%"][i];
   html+='<p class="qr-rule">'+rule+'</p>';
-  if(i<2||i===5)return html+'<p>此项仅核对原始登记与季度变化，尚无独立复算值。</p></div>';
-  const a=fundReturns.analyze(d,root,q,index),v=[a.irr,a.dpi,a.tvpi][i-2];
+  const recorded=i<2||i===5;
+  const a=fundReturns.analyze(d,root,q,index),v=i===6?a.rvpi:[a.irr,a.dpi,a.tvpi][i-2];
   const difference=v==null||actual==null?"—":precise(v-actual)+" 个百分点";
-  html+=table(["截至","业绩登记","按流水复算","复算减登记"],[[a.cut,measured(actual,i),measured(v,i),difference]])+
+  if(!recorded)html+=table(["截至","业绩登记","按流水复算","复算减登记"],[[a.cut,measured(actual,i),measured(v,i),difference]])+
    '<p>累计实缴 '+measured(a.capital,0)+'　累计分配 '+measured(a.paid,0)+(i===3?"":"　期末净资产 "+measured(a.close,0))+'</p>';
-  if(v==null)html+=a.issues.filter(t=>!t.includes("期初")&&(i!==3||!t.includes("期末净资产"))).map(t=>'<p class="qr-alert">'+esc(t)+'</p>').join("");
+  if(recorded)html+="<p>此项沿用登记值，尚无独立复算值。以下列出同一期间的相关凭证供核对，不能据此替代登记值。</p>";
+  else if(v==null)html+=a.issues.filter(t=>!t.includes("期初")&&(i!==3||!t.includes("期末净资产"))).map(t=>'<p class="qr-alert">'+esc(t)+'</p>').join("");
   if(i!==3){
    const values=(n.基金估值||[]).filter(r=>index(r.定期估值季度)===q);
    html+='<h3>季末估值　'+go("基金估值")+'</h3>'+table(["季度","期末净资产（万元）","估值方式"],values.map(r=>[esc(r.定期估值季度),esc(r["期末净资产（万元）"]??"—"),esc(r.估值方式||"—")]));
@@ -171,9 +172,27 @@ const quarterly=(()=>{
    const r=flows[position];
    return [esc(r.发生时间||"—"),esc(r.业务类型||"—"),esc(r["发生金额（万元）"]??"—"),reason,receipt(position)];
   }));
-  return html+"</div>";
+  if(i===3)html+='<details class="wf-source"><summary>补充资料 · 估值和费用不参与 DPI 计算</summary>'+go("基金估值");
+  html+='<h3>净资产变化 · 万元</h3>'+table(["期初净资产","本季实缴","本季分配","期末净资产","本季净损益"],[[a.open,a.inflow,a.outflow,a.close,a.delta].map(precise)])+
+   '<p>本季净损益 = 期末净资产 − 期初净资产 − 本季实缴 + 本季分配。费用及税金以正数登记，在归因中扣除。未填写的因素保留为待核对。</p>'+
+   table(["归因项目","计入损益","依据"],[...a.parts.map(([label,value])=>[label,precise(value==null?null:label==="费用及税金"?-value:value),value==null?"待补":qname(q)+" · 基金估值"]),["未解释差额",precise(a.gap),a.gap==null?"缺少有效的净损益":Math.abs(a.gap)>=0.0000005||a.parts.some(x=>x[1]==null)?"待核对":"已核平"]]);
+  const fees=(n.基金管理费||[]).filter(x=>index(x.缴付期间)===q);
+  const documents=fees.map(x=>{
+   const payment=[...checks.values()].filter(y=>y.receipt?.section==="基金管理费"&&y.receipt.entry===x.id);
+   const r=payment.length===1?payment[0]:null;
+   return [esc(x.单号||x.id||"—"),esc(x.状态||"—"),precise(x["本期应付管理费（万元）"]),r?esc(r.date):"—",r?precise(r.receipt.amount):"—",r?receipt(flows.indexOf(r.r)):payment.length?"重复核销":"无当期回单"];
+  });
+  html+='<h3>管理费与核销　'+go("基金管理费")+'</h3><p>按计提期间列示当季管理费单和截至季末的回单。费用及税金还可能包括其他支出，不能以管理费付款替代估值费用或再次扣减净资产。</p>'+
+   (fees.length?table(["单号","审批状态","应付","付款日","已付","核对"],documents):"<p>未找到本季度计提单，管理费待核对。</p>");
+  const ledger=flows.map((r,pos)=>({r,pos})).filter(({r})=>["项目回款","注资缴款"].includes(r.业务类型)&&r.发生时间<=a.cut);
+  if(ledger.length)html+="<h3>投资与回款 · 基金视角</h3>"+table(["日期","类别","交易对手","收付金额","核对"],ledger.map(({r,pos})=>[esc(r.发生时间),esc(r.业务类型),esc(r.往来单位),precise(r["发生金额（万元）"]),receipt(pos)]));
+  return html+(i===3?"</details>":"")+"</div>";
  }
  let context=null;
+ function trace(root,q,i,back=""){
+  context={d:db,root,revision:team?.revision,kind:(d,r)=>d.自管基金.includes(r)?"自管基金":"参股基金",key:q+"/"+i,back};
+  modal((labels[i]||"RVPI")+" · 指标追溯",audit(db,root,q,i),false,back);
+ }
  if(typeof document!=="undefined")document.addEventListener("click",e=>{
   const button=e.target.closest('[data-a^="qr-"]');
   if(!button||!context)return;
@@ -192,7 +211,7 @@ const quarterly=(()=>{
   }
   const [q,i]=v.split("/").map(Number);
   context.key=v;
-  modal(labels[i]+" · 指标追溯",audit(d,root,q,i,sample));
+  modal((labels[i]||"RVPI")+" · 指标追溯",audit(d,root,q,i,sample),false,context.back);
  });
  function revenueWatch(d,projects,q){
   const rows=[];
@@ -295,7 +314,7 @@ const quarterly=(()=>{
    '<h2>01　经营摘要</h2><div class="qr-call">'+headline+memo+coverage+"本季新增风险记录 "+risks.length+" 条。"+(signals[0]||"")+'</div><div class="qr-grid">'+kpis+'</div>'+
    '<h2>02　业绩变化与核对</h2>'+chart+'<p>'+basis+'　·　以下为业绩表登记值，流水复算结果单独列示。</p>'+table(["报告期",...selected.map(j=>labels[j])],history.map((r,i)=>[ticks[i],...selected.map(j=>metric(r,j,q-span+1+i))]))+
    '<p class="qr-note">累计回款与向投资人分配的金额分开核算。缺少逐笔估值、费用和现金流勾稽时，不将业绩变化归因于某家企业。</p>'+
-   fundReturns.html(d,root,q,index,src,cur)+attribution+fundReturns.positionHtml(d,root,fundReturns.end(q-1),review.cut,src)+'<h2>03　企业经营与风险</h2><p>季末关联项目中有 '+fin.length+' / '+projects.length+' 个项目的本季财报符合统计口径。金额单位为万元，按原币展示。</p>'+(fin.length?table(["企业","币种","累计营收","同比","累计净利润","同比"],fin):'<p>本季无符合统计口径的财报，未计算经营指标。详见复核清单。</p>')+signals.slice(1).map(s=>'<p>'+s+'</p>').join("")+
+   fundReturns.html(d,root,q,index,src,cur,exporting?null:(v,i)=>btn(v,"qr-trace",q+"/"+i,"link"))+attribution+fundReturns.positionHtml(d,root,fundReturns.end(q-1),review.cut,src)+'<h2>03　企业经营与风险</h2><p>季末关联项目中有 '+fin.length+' / '+projects.length+' 个项目的本季财报符合统计口径。金额单位为万元，按原币展示。</p>'+(fin.length?table(["企业","币种","累计营收","同比","累计净利润","同比"],fin):'<p>本季无符合统计口径的财报，未计算经营指标。详见复核清单。</p>')+signals.slice(1).map(s=>'<p>'+s+'</p>').join("")+
    '<p class="qr-note">同比采用上年同季累计值。缺报、币种不一致、上年基数非正或版本不唯一时不计算。风险按发生日期筛选，处置状态按季末已生效的整改记录还原。</p>'+(risks.length?table(["企业","发生日期","级别","风险内容","季末状态"],risks):'<p>按发生日期核对 '+projects.length+' 个项目的风险台账，本季度新增登记 0 条。</p>')+(q<now.getFullYear()*4+Math.floor(now.getMonth()/3)?revenueWatch(d,projects,q):"")+
    '<h2>04　当前持有关系与投资底稿</h2><p class="qr-note">截至 '+review.cut+'，按持有期登记筛选，未填生效日期的关系列入复核清单。折算金额为上级累计权益乘本层已投或实缴金额，各层不可直接累加。名称、行业取当前档案。</p>'+concentrate+summary+detail+
    '<h2>05　复核清单</h2>'+[...new Set([...notes,...review.issues,...(review.gap!=null&&Math.abs(review.gap)>0.00005?["未解释损益差额 "+review.gap.toFixed(4)+" 万元，请核对归因明细。"]:[]),...(review.parts.some(([,v])=>v==null)?["存在未填报的损益因素，不能视为零。"]:[]),...issues.map(x=>"投资关系待核对 · "+x),...(!Object.keys(cur).length?["缺少唯一的当季基金业绩底稿，请补齐或核对。"]:[]),"签发前核对季末持仓、估值依据、费用与分配流水。"])].map(x=>'<p>□　'+esc(x)+'</p>').join("")+'<div class="qr-foot">内部复核使用　·　'+qname(q)+'　/　'+esc(root.基金名称)+'</div></div>';
@@ -362,5 +381,5 @@ const quarterly=(()=>{
   if(exporting)return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(root.基金名称)+" · "+qname(q)+'</title><style>body{margin:4% auto;width:94%}'+css+'</style>'+body+'</html>';
   return controls(options)+reportStudio.tools()+panel('<style>'+css+'</style>'+body,"iv-paper");
  }
- return {render,title,index,sampleData,css,audit,revenueWatch,cover};
+ return {render,title,index,sampleData,css,audit,trace,revenueWatch,cover};
 })();

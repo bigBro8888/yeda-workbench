@@ -525,7 +525,7 @@ const intakeCore=(()=>{
    const engine=typeof require==="function"&&typeof module!=="undefined"?require("./policy.js"):policyDesk;
    return engine.apply(db,b,user,today,id);
   }
-  if(b.action==="distribution"){
+  if(["distribution","lpTransfer","lpReview","lpRevoke"].includes(b.action)){
    const engine=typeof require==="function"&&typeof module!=="undefined"?require("./waterfall.js"):waterfall;
    return engine.apply(db,b,user,today,id);
   }

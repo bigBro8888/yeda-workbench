@@ -37,13 +37,13 @@ const strategyDesk=(()=>{
   const targets=new Set(cs.flatMap(c=>c.paths.map(x=>x.t.id)));
   const open=intakeCore.riskAt(db,a.cut,targets).filter(x=>x.status!=="已销号");
   const trend=[q-3,q-2,q-1,q].map(i=>i===q?a:M.portfolio(db,fs,i));
-  const flag=a.excluded.length?"剔除 "+a.excluded.length+" 支嵌套基金":"无重复下级基金";
+  const flag=(a.excluded.length?"剔除 "+a.excluded.length+" 支嵌套基金":"无重复下级基金")+(a.pending.length?" · "+a.pending.length+" 支未成立":"");
   const scope=pick("统计季度","quarter",qs.map(i=>[i,label(i)]),q);
   const chart=reportCharts.trend("组合回报变化",trend.map(x=>x.cut.slice(2,7)),[{name:"总价值倍数",values:trend.map(x=>x.tvpi)},{name:"累计分配倍数",values:trend.map(x=>x.dpi)}],"倍");
   const riskDetails=open.length?'<details class="sd-alert"><summary>查看 '+open.length+' 条季末未销号事项</summary>'+table(["项目","状态","事项","责任人","整改期限"],open.map(r=>[go(r.name,"直投项目管理",r.target,"投后管理","重大风险事项","post"),esc(r.status),esc(r.text),esc(r.owner||"未分派"),esc(r.due)]))+'</details>':"";
   return '<section class="sd">'+head("组合全景",(typeof quarterTrack!=="undefined"&&showingDemo&&root?go("季度跟踪",db.自管基金.includes(root)?"自管基金":"参股基金",root.id,"季度跟踪","企业报送",label(q)):"")+(typeof ops!=="undefined"&&ops.enabled()?ops.open("领导汇报","领导汇报","",label(q)):"")+scope)+kpis([
    ["期末净资产 · 万元",num(a.nav),a.roots.length+" 支上层基金 · "+flag],
-   ["组合净 IRR",ratio(a.irr),"合并投资人流水复算"],
+   ["组合净 IRR",performanceDesk.action(ratio(a.irr),fs.map(f=>f.id),q,2),"合并投资人流水复算"],
    ["底层企业",cs.length+" 家",known.length+" 家可核对折算成本"],
    ["季末未销号",open.length+" 项","其中逾期 "+open.filter(x=>x.late).length+" 项"]
   ])+'<div class="sd-split"><div class="sd-box qr">'+chart+'</div><div class="sd-box">'+head("穿透成本 · 万元",pick("分类","axis",[["清科行业","行业"],["运营主体所在地","地区"]],"清科行业"))+'<div class="sd-axis">'+distribution(cs,"清科行业")+'</div></div></div>'+
@@ -71,12 +71,13 @@ const strategyDesk=(()=>{
   const known=a.entities.filter(c=>c.exposure!=null);
   const roots=a.roots.map(r=>name(r.f)).join("、")||"无";
   const exclusions=a.excluded.map(r=>esc(name(r.f))).join("、")||"无";
-  const notes=a.rows.flatMap(x=>x.issues.map(s=>name(x.f)+" · "+s)).concat(a.issues);
-  const rows=a.rows.map(x=>[esc(name(x.f)),a.roots.includes(x)?"纳入":"下级剔除",num(x.capital),num(x.paid),num(x.close),ratio(x.irr),ratio(x.dpi),ratio(x.tvpi),times(x.moic)]);
+  const notes=a.rows.filter(x=>!a.pending.includes(x)).flatMap(x=>x.issues.map(s=>name(x.f)+" · "+s)).concat(a.issues);
+  const proof=(text,i)=>performanceDesk.action(text,fs.map(f=>f.id),q,i);
+  const rows=a.rows.map(x=>[esc(name(x.f)),a.roots.includes(x)?"纳入":a.pending.includes(x)?"未成立":"下级剔除",num(x.capital),num(x.paid),num(x.close),...[ratio(x.irr),ratio(x.dpi),ratio(x.tvpi),times(x.moic)].map((v,i)=>performanceDesk.source(v,x.f,q,[2,3,4,5][i]))]);
   const sorted=stats(a.entities,"清科行业").filter(x=>x.amount!=null);
   const body=quarterly.cover("集团多基金合并报告",{基金名称:"投资组合经营分析 · "+fs.length+" 支基金"},label(q),showingDemo,"内部分析稿")+
-   '<h2>一、组合经营摘要</h2><div class="qr-call">截至 '+a.cut+'，纳入 '+esc(roots)+'。同一组合下剔除的下级基金为 '+exclusions+'。共有 '+a.entities.length+' 家底层企业，'+known.length+' 家可计量的折算成本为 '+num(total(known,"exposure"))+' 万元。</div>'+
-   table(["实际出资","累计分配","期末净资产","当季净损益","净 IRR","DPI","TVPI"],[[num(a.capital),num(a.paid),num(a.nav),num(a.delta),ratio(a.irr),times(a.dpi),times(a.tvpi)]])+
+   '<h2>一、组合经营摘要</h2><div class="qr-call">截至 '+a.cut+'，纳入 '+esc(roots)+'。同一组合下剔除的下级基金为 '+exclusions+(a.pending.length?"。未成立且无出资流水的基金不纳入收益计算，涉及 "+a.pending.map(x=>esc(name(x.f))).join("、"):"")+'。共有 '+a.entities.length+' 家底层企业，'+known.length+' 家可计量的折算成本为 '+num(total(known,"exposure"))+' 万元。</div>'+
+   table(["实际出资","累计分配","期末净资产","当季净损益","净 IRR","DPI","TVPI"],[[num(a.capital),num(a.paid),num(a.nav),proof(num(a.delta),4),proof(ratio(a.irr),2),proof(times(a.dpi),3),proof(times(a.tvpi),4)]])+
    '<h2>二、收益与纳入范围</h2>'+table(["基金","范围","实缴","分配","净资产","净 IRR","DPI","TVPI","MOIC"],rows)+
    '<p>明细 DPI 与 TVPI 用百分比列示。MOIC 取台账，净 IRR 按实际缴款、分配及季末净资产合并复算。缺少可靠流水或估值时，相关合计留空。按持有关系剔除整支下级基金，未办理会计抵销，不等同于集团自有权益或合并财务报表。</p>'+
    '<h2>三、底层持仓与产业分布</h2>'+(sorted.length?reportCharts.bars("按行业归集穿透成本",sorted.map(x=>x.k),sorted.map(x=>x.amount),"万元"):"")+
@@ -211,8 +212,12 @@ const strategyDesk=(()=>{
    if(a==="cash-export"&&!$(".sd-result > .tablewrap table"))return notice("请先核对预测参数");
    if(a==="cash-export")return csv(name(rootFund()||allFunds()[0])+"-月度资金预测",$(".sd-result > .tablewrap:last-child table"));
    if(a==="quality-export")return csv("数据质量检查",$(".sd-issues table"));
-   if(a==="html")return saveHtml($(".sd-report .qr"),"集团多基金合并报告-"+label(+$('[data-sd="group-period"]').value));
-   if(a==="ppt"||a==="word")return await reportOffice.exportFile(a,$(".sd-report .qr"));
+   if(["html","ppt","word"].includes(a)){
+    const copy=$(".sd-report .qr").cloneNode(true);
+    copy.querySelectorAll('[data-a="perf-proof"]').forEach(b=>b.replaceWith(b.textContent));
+    if(a==="html")return saveHtml(copy,"集团多基金合并报告-"+label(+$('[data-sd="group-period"]').value));
+    return await reportOffice.exportFile(a,copy);
+   }
    if(a==="batch")return enterpriseDesk.batch();
   }catch(err){notice(err.message)}
  });

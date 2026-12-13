@@ -43,7 +43,7 @@ const fundReturns=(()=>{
   const valuation=i=>(n.基金估值||[]).filter(x=>index(x.定期估值季度)===i);
   const a=valuation(q),b=valuation(q-1),cur=a.length===1?a[0]:{},prev=b.length===1?b[0]:{};
   const close=num(cur[nav]),open=num(prev[nav]);
-  if(close==null||close<0)issues.push("缺少唯一且有效的期末净资产，无法计算 TVPI 和净 IRR。");
+  if(close==null||close<0)issues.push("缺少唯一且有效的期末净资产，无法计算 TVPI 和净 IRR。RVPI 也需要有效净资产。");
   if(bad)issues.push("存在未识别业务类型、重复流水、日期异常、金额或方向错误，暂停计算。");
   const sum=(inflow,period=false)=>flows.filter(x=>(x.value<0)===inflow&&(!period||x.date>last)).reduce((s,x)=>s+Math.abs(x.value),0);
   const capital=sum(true),paid=sum(false),valid=capital>0&&!bad;
@@ -51,18 +51,19 @@ const fundReturns=(()=>{
   const ok=valid&&close!==null&&close>=0;
   const irr=ok?xirr([...flows.map(x=>[x.date,x.value]),[cut,close]]):null;
   if(ok&&irr===null)issues.push("现金流日期或符号分布不足以确认唯一年化收益率。");
-  const delta=ok&&open!==null&&open>=0?close-open-sum(true,true)+sum(false,true):null;
+  const rounded=v=>Number(v.toFixed(6))||0;
+  const delta=ok&&open!==null&&open>=0?rounded(close-open-sum(true,true)+sum(false,true)):null;
   if(open==null||open<0)issues.push("缺少唯一且有效的期初净资产，无法核对本季净损益。");
   const parts=factors.map(k=>[k,num(cur[field(k)])]);
   const known=parts.reduce((s,[k,v])=>s+(k==="费用及税金"?-1:1)*(v??0),0);
-  return {cut,open,close,capital:valid?capital:null,paid:valid?paid:null,dpi:valid?paid/capital*100:null,tvpi:ok?(paid+close)/capital*100:null,rvpi:ok?close/capital*100:null,irr,flows,rejected,issues,parts,delta,gap:delta===null?null:delta-known,inflow:bad?null:sum(true,true),outflow:bad?null:sum(false,true)};
+  return {cut,open,close,capital:valid?capital:null,paid:valid?paid:null,dpi:valid?paid/capital*100:null,tvpi:ok?(paid+close)/capital*100:null,rvpi:ok?close/capital*100:null,irr,flows,rejected,issues,parts,delta,gap:delta===null?null:rounded(delta-known),inflow:bad?null:sum(true,true),outflow:bad?null:sum(false,true)};
  }
- function html(d,root,q,index,src,cur){
+ function html(d,root,q,index,src,cur,link=null){
   const a=analyze(d,root,q,index),percent=v=>v==null?"—":fmt(v)+"%";
   const dif=(v,b)=>v==null||num(b)===null?"—":fmt(v-num(b))+" 个百分点";
   const metrics=[["净 IRR",a.irr,"Net-IRR（%）"],["DPI",a.dpi,"DPI（%）"],["RVPI",a.rvpi,"RVPI（%）"],["TVPI",a.tvpi,"TVPI（%）"]];
   return '<h2>现金流复算与损益归因</h2><p>截至 '+a.cut+'，累计实缴 '+fmt(a.capital)+' 万元，向投资人分配 '+fmt(a.paid)+' 万元，期末净资产 '+fmt(a.close)+' 万元。</p>'+
-   table(["指标","按流水复算","业绩登记","差异"],metrics.map(([k,v,key])=>[k,percent(v),percent(num(cur[key])),dif(v,cur[key])]))+
+   table(["指标","按流水复算","业绩登记","差异"],metrics.map(([k,v,key],j)=>[k,...[percent(v),percent(num(cur[key])),dif(v,cur[key])].map(t=>link?link(t,[2,3,6,4][j]):t)]))+
    '<p class="qr-note">以投资人视角复算。实缴为负，分配和期末净资产为正，按实际日期年化（365 天）。只计入现金流中业务类型为缴款通知、基金分配的记录，项目回款不作分配。多次正负转换时不自动选根。MOIC 沿用登记值。</p>'+
    a.issues.map(x=>'<p>待核对 · '+x+'</p>').join("")+
    table(["期初净资产","本季实缴","本季分配","期末净资产","本季净损益"],[[a.open,a.inflow,a.outflow,a.close,a.delta].map(fmt)])+

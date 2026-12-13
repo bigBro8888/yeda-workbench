@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","archives","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -694,6 +694,21 @@ const demoData=(()=>{
     const label=r.基金简称||r.企业简称;
     n.文档资料.push({id:"demo-doc-"+r.id+"-"+category,文件名称:label+"-"+category+"-摘录.txt",类别:category,附件类型:"TXT",上传人:r.基金经理||r.项目经理,上传时间:"2026-11-26",section:key});
    }
+  }
+  if(mode==="1"&&typeof projectArchive!=="undefined")for(const p of d.直投项目管理){
+   const n=d.notes[p.id],doc=n.文档资料?.find(f=>f.类别==="会议纪要");
+   if(!doc||!n.投后会议?.[0]?.id)continue;
+   const refs=n.投后会议.filter(x=>x.id).map(x=>({section:"投后会议",entry:x.id,file:doc.id}));
+   projectArchive.apply(d,{action:"archiveLink",project:p.id,refs},{role:"经办人",name:p.项目经理},doc.上传时间,"example-minutes-"+p.id);
+  }
+  if(mode==="archives"){
+   const p="P7",n=d.notes[p],file="demo-doc-P7-会议纪要",owner=n.投后会议[0].填写人||"沈清和";
+   Object.assign(n.投后会议[0],{会议名称:"蓝湾海工动力系统交付复盘会",会议结果:"由沈清和核实试验新排期及延期责任，每周跟进客户验收节点。"});
+   Object.assign(n.项目跟进[0],{事项名称:"核对试验排期与客户交付计划",下步计划:"补齐客户书面确认及延期责任说明"});
+   const doc=n.文档资料.find(x=>x.id===file);
+   Object.assign(doc,{文件名称:"蓝湾海工-交付复盘会议纪要.txt",original:[source,"蓝湾海工动力系统交付复盘会",n.投后会议[0].会议时间,"议题　动力系统试验排期变更","情况　"+n.重大风险事项[0].风险内容,"决议　"+n.投后会议[0].会议结果].join("\n")});
+   const refs=["投后会议","项目跟进","重大风险事项"].map(section=>({section,file,entry:n[section][0].id}));
+   projectArchive.apply(d,{action:"archiveLink",project:p,refs},{role:"经办人",name:owner},"2026-11-26","blue-minutes");
   }
   if(mode==="liquidation"){
    const f=d.自管基金[1],n=d.notes[f.id],now="2026-12-02";

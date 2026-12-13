@@ -6,7 +6,7 @@ const equityHistory=(()=>{
   '<span class="eq-key">'+headings[i]+'</span><div class="eq-value">'+cell+'</div>')));
  const pct=v=>v==null||v===""?"待核对":esc(v)+"%";
  const label=(k,n)=>name(k,investor.resolve(db,k,n)||n);
- const what=e=>esc(e.type+(e.round?" · "+e.round+" · "+Number(e.amount)+" 万元":""));
+ const what=e=>esc(e.type+(e.round?" · "+e.round+" · "+Number(e.amount)+" 万元":""))+(e.currency?'<small class="eq-fx">'+esc(e.foreignAmount+" 万 "+e.currency+" × "+e.fxRate+" CNY/"+e.currency)+'</small>':"");
  const delta=e=>{
   const diff=Number(e.after)-Number(e.before);
   return '<span class="eq-delta">'+(diff>0?"+":"")+Number(diff.toFixed(10))+" 个百分点</span>";
@@ -55,9 +55,9 @@ const equityHistory=(()=>{
    '<div class="fields"><label>变更类型<select name="type">'+intakeCore.changeTypes.filter(t=>k===kinds[1]||t!=="追加投资").map(t=>'<option>'+t+'</option>').join("")+'</select></label>'+
    '<label>生效日期<input name="date" required type="date" max="'+day()+'" value="'+day()+'"></label>'+
    '<label>变更后权益比例（%）<input name="after" type="number" min="0.0000000001" max="100" step="any" required></label>'+
-   '<label style="display:none" hidden data-round>投资轮次<input name="round" maxlength="40" placeholder="如 B 轮"></label><label style="display:none" hidden data-round>追加投资（万元）<input type="number" min="0.000001" step="0.000001" name="amount"></label>'+
+   '<label style="display:none" hidden data-round>投资轮次<input name="round" maxlength="40" placeholder="如 B 轮"></label><label style="display:none" hidden data-round>投资币种<select name="currency" disabled>'+intakeCore.currencies.map(c=>'<option>'+c+'</option>').join("")+'</select></label><label style="display:none" hidden data-round>追加投资（原币，万）<input type="number" min="0.000001" step="0.000001" name="amount" disabled></label><label style="display:none" hidden data-round>折算汇率（人民币 / 原币）<input type="number" name="fxRate" min="0.00000001" step="0.00000001" value="1" readonly disabled></label>'+
    '<label>变更依据<input name="basis" required maxlength="200" placeholder="协议编号、变更说明或凭证号"></label></div>'+
-   '<p class="eq-hint">仅登记已发生的权益变化，按日期依次追加。追加投资会增加本基金已投成本，请另行核对付款流水。完全退出请在投资关系中设置失效日期。</p><div id="eq-preview" aria-live="polite"></div>',true);
+   '<p class="eq-hint">仅登记已发生的权益变化，按日期依次追加。追加投资会增加本基金已投成本，请另行核对付款流水。完全退出请在投资关系中设置失效日期。</p><div id="eq-preview" aria-live="polite"></div><p id="eq-convert" aria-live="polite"></p>',true);
  }
  function save(v){
   const {id,owner,prior}=formState,found=find(id);
@@ -80,11 +80,24 @@ const equityHistory=(()=>{
    const show=e.target.value==="追加投资";
    for(const label of document.querySelectorAll("#dialogForm [data-round]")){
     label.style.display=show?"":"none";label.hidden=!show;
-    label.querySelector("input").disabled=!show;
-    label.querySelector("input").required=show;
+    label.querySelector("input,select").disabled=!show;
+    label.querySelector("input,select").required=show;
    }
   }
   if(e.target.id==="eq-cut"&&e.target.reportValidity())jump(e.target.value);
+ });
+ document.addEventListener("input",e=>{
+  if(formState?.mode!=="equity"||!e.target.form||!$("#eq-convert"))return;
+  const f=e.target.form;
+  if(e.target.name==="currency"){
+   const yuan=e.target.value==="CNY";
+   f.elements.fxRate.readOnly=yuan;f.elements.fxRate.value=yuan?"1":"";
+  }
+  if(f.elements.type.value!=="追加投资"){$("#eq-convert").textContent="";return}
+  try{
+   const v=intakeCore.convertRound({currency:f.elements.currency.value,amount:f.elements.amount.value,fxRate:f.elements.fxRate.value});
+   $("#eq-convert").textContent="折合人民币 "+Number(v.amount).toLocaleString("zh-CN",{maximumFractionDigits:6})+" 万元 · 按分四舍五入"
+  }catch{$("#eq-convert").textContent="请按生效日的折算依据填写原币金额及汇率"}
  });
  return {view,review,edit,save,jump};
 })();

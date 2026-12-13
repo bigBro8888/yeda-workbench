@@ -200,6 +200,10 @@ const intakeDesk=(()=>{
   const rows=all.filter(views[filter]||views["未销号"]).sort((a,b)=>(a.due||"").localeCompare(b.due||"")).map(x=>[esc(x.name),esc(x.source),esc(x.text),esc(x.owner||"待指定"),esc(x.due||"—"),esc(x.status)+(x.late?' <span class="rv-tag pending">逾期</span>':""),button("查看处置","resolve",x.id)]);
   return panel('<div class="bar iv"><h3>风险整改台账</h3><div class="pills">'+pills+'</div></div>'+(rows.length?table(["项目","来源","风险事项","责任人","整改期限","进度","操作"],rows):'<p>当前范围没有整改记录。审批通过的手工风险、季度财报风险和已交办的预警会进入台账。</p>'));
  }
+ async function digestOriginal(file){
+  const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
+ }
  async function resolve(id){
   const x=cases().find(r=>r.id===id);
   if(!x)throw Error("整改事项不存在");
@@ -211,8 +215,8 @@ const intakeDesk=(()=>{
   const labels={riskAssign:"分派整改",riskSubmit:"提交整改",riskReturn:"退回补正",riskApprove:"通过销号"};
   const history=x.events.map(e=>'<section class="desk-note"><b>'+esc([e.date,e.actor,labels[e.action],e.owner,e.due].filter(Boolean).join(" · "))+'</b><p>'+esc(e.reason)+'</p>'+(e.evidence?'<p>核验依据 · '+esc(e.evidence)+'</p>':"")+(e.files||[]).map(f=>btn("下载 · "+f.name,"download",f.id,"link")).join("")+'</section>').join("");
   const inputBox=(name,label,max=500)=>'<label>'+label+'<textarea maxlength="'+max+'" id="in-'+name+'"></textarea></label>';
-  modal("风险整改 · "+x.status,'<h3>'+esc(x.name+" · "+x.source)+'</h3><p>' +esc(x.text)+'</p>'+(x.salesTask?riskMonitor.evidence(x.salesTask):"")+(x.manual?'<p>登记审批已通过 · '+esc(x.approval?[x.approval.person+" 提交",x.approval.reviewer,(x.approval.reviewedAt||x.approval.date||"").slice(0,10)].filter(Boolean).join(" · "):"原档案未记录审批明细")+'</p>':"")+'<p>'+esc([x.owner||"待指定责任人",x.due,x.late?"已逾期":"",team?"":"本地演示可模拟双人复核"].filter(Boolean).join(" · "))+'</p>'+history+(!history&&x.prior?'<p>'+esc(x.prior)+'</p>':"")+
-   (send?'<h3>整改反馈</h3>'+inputBox("reason","措施及结果",1000)+inputBox("proof","凭证编号或核验依据")+'<label>整改附件（可选，最多 8 MB）<input id="riskFile" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+button("提交复核","riskSubmit",id,"primary"):"")+
+  modal("风险整改 · "+x.status,'<h3>'+esc(x.name+" · "+x.source)+'</h3><p>' +esc(x.text)+'</p>'+(x.governance?governanceDesk.trace(x.governance):"")+(x.salesTask?riskMonitor.evidence(x.salesTask):"")+(x.manual?'<p>登记审批已通过 · '+esc(x.approval?[x.approval.person+" 提交",x.approval.reviewer,(x.approval.reviewedAt||x.approval.date||"").slice(0,10)].filter(Boolean).join(" · "):"原档案未记录审批明细")+'</p>':"")+'<p>'+esc([x.owner||"待指定责任人",x.due,x.late?"已逾期":"",team?"":"本地演示可模拟双人复核"].filter(Boolean).join(" · "))+'</p>'+history+(!history&&x.prior?'<p>'+esc(x.prior)+'</p>':"")+
+   (send?'<h3>整改反馈</h3>'+inputBox("reason","措施及结果",1000)+inputBox("proof","凭证编号或核验依据")+'<label>整改附件（'+(x.governance?"必填":"可选")+'，最多 8 MB）<input id="riskFile" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+button("提交复核","riskSubmit",id,"primary"):"")+
    (canReview?inputBox("reason","复核意见")+button("退回补正","riskReturn",id)+button("通过并销号","riskApprove",id,"primary"):review?"<p>等待其他审批人或管理员独立复核。</p>":"")+
    (assign?'<details '+(!x.owner?"open":"")+'><summary>'+(x.owner?"调整分派或期限":"分派整改")+'</summary><div class="in-fields"><label>责任人<select id="in-owner"><option value="">请选择</option>'+people.map(p=>'<option '+(p===x.owner?"selected":"")+'>'+esc(p)+'</option>').join("")+'</select></label><label>整改期限<input id="in-deadline" type="date" min="'+day()+'" value="'+esc(x.due)+'"></label></div>'+inputBox("instruction","整改要求或调整原因")+button("确认分派","riskAssign",id,"primary")+'</details>':""));
  }
@@ -267,6 +271,13 @@ const intakeDesk=(()=>{
   if(["links","linkHistory","linkGrant","linkSubscribe","linkSync","linkStop"].includes(a))return linkAction(a,id);
   if(a==="resolve")return resolve(id);
   if(a==="riskAssign")return mutation({action:a,id,owner:val("owner"),due:val("deadline"),reason:val("instruction")});
+  if(a==="riskApprove"&&!team){
+   const x=cases().find(r=>r.id===id);
+   if(x?.governance){
+    const f=x.events.at(-1).files?.[0],original=f&&await fileStore("readonly",s=>s.get(f.id));
+    if(!original||original.name!==f.name||original.size!==f.size||f.sha256&&await digestOriginal(original)!==f.sha256)throw Error("未找到对应的整改原件，请退回补正");
+   }
+  }
   if(a==="riskReturn"||a==="riskApprove")return mutation({action:a,id,reason:val("reason")});
   if(a==="riskSubmit"){
    const file=$("#riskFile").files[0],body={action:a,id,reason:val("reason"),evidence:val("proof")};
@@ -274,9 +285,15 @@ const intakeDesk=(()=>{
    if(!file)return mutation(body);
    const upload=await intakeCore.evidence(file);
    if(team)return mutation({...body,upload});
-   const key=uid();
+   const key=uid(),meta={id:key,name:file.name,size:file.size};
+   if(cases().find(r=>r.id===id)?.governance){
+    const signatures={png:"89504e470d0a1a0a",jpg:"ffd8ff",jpeg:"ffd8ff",pdf:"255044462d",xlsx:"504b0304"};
+    const head=Array.from(new Uint8Array(await file.slice(0,8).arrayBuffer()),x=>x.toString(16).padStart(2,"0")).join("");
+    if(!head.startsWith(signatures[file.name.split(".").at(-1).toLowerCase()]))throw Error("原件格式与扩展名不符");
+    if(crypto.subtle)meta.sha256=await digestOriginal(file);
+   }
    await fileStore("readwrite",s=>s.put(file,key));
-   return mutation({...body,files:[{id:key,name:file.name,size:file.size}]});
+   return mutation({...body,files:[meta]});
   }
   if(a==="plan"||a==="cycle")return plan(a==="cycle");
   if(a==="runs")return runs(id);

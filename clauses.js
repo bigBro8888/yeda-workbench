@@ -29,10 +29,11 @@ const clauseBook=(()=>{
  function inspect(db,t,today){
   const result=measure(db,t),last=t.events.at(-1);
   const stale=!!t.metric&&last.action==="clAccept"&&!same(last.result,result);
-  const status=stale?"底稿变化待核":({clAccept:"已完成",clSubmit:"待复核",clReturn:"已退回",clFlag:"待处置"})[last.action]||"待核查";
+  const status=last.action==="clWaive"?"已豁免":stale?"底稿变化待核":({clAccept:"已完成",clSubmit:"待复核",clReturn:"已退回",clFlag:"待处置"})[last.action]||"待核查";
   const delta=Math.round((Date.parse(t.due)-Date.parse(today))/86400000);
-  const urgent=status!=="已完成"&&(stale||status==="待处置"||result.miss||delta<=t.lead);
-  return {result,status,delta,urgent,high:urgent&&(stale||status==="待处置"||result.miss||delta<0)};
+  const closed=["已完成","已豁免"].includes(status);
+  const urgent=!closed&&(stale||status==="待处置"||result.miss||delta<=t.lead);
+  return {result,status,delta,urgent,closed,escalated:!closed&&delta<0,high:urgent&&(stale||status==="待处置"||result.miss||delta<0)};
  }
  const handling=t=>t.events.filter(e=>["clFlag","clAccept"].includes(e.action)).at(-1)?.action==="clFlag";
  const rule=t=>t.metric?t.period+" · "+t.metric+" "+t.op+" "+fmt(t.target)+" 万元":"人工核查";
@@ -53,7 +54,8 @@ const clauseBook=(()=>{
    check(!b.contract||contract,"请选择本项目的合同");
    const name=text(contract?.合同名称||b.name,"协议名称",150),title=text(b.title,"条款内容",400);
    check(!list.some(x=>x.project===project&&x.name===name&&x.title===title&&x.due===b.due),"已有同一协议、内容和期限的条款");
-   t={id,project,kind:b.kind,contract:contract?.id||"",name,title,due:b.due,lead:b.lead,owner:b.owner,events:[]};
+    if(b.supervisor)check(user.local?b.supervisor==="模拟督办员":user.people?.includes(b.supervisor)&&b.supervisor!==b.owner,"请选择其他成员督办");
+    t={id,project,supervisor:b.supervisor||"",initialDue:b.due,kind:b.kind,contract:contract?.id||"",name,title,due:b.due,lead:b.lead,owner:b.owner,events:[]};
    if(b.metric){
     check(metrics.includes(b.metric)&&["≥","≤"].includes(b.op)&&num(b.target)!=null&&/^-?\d{1,10}(\.\d{1,6})?$/.test(String(b.target)),"请核对财务指标和约定金额");
     check(/^20\d\d(年度|Q[1-4])$/.test(b.period),"请核对考核期间");
@@ -63,14 +65,19 @@ const clauseBook=(()=>{
    }
    list.unshift(t);
   }else{
-   const {status,result}=inspect(db,t,today);
-   check(status!=="已完成","该条款已完成");
+   const {status,result,closed}=inspect(db,t,today);
+   check(!closed,"该条款已完成或豁免");
    event.comment=text(b.comment,"核查说明或复核意见");
    event.result=result;
    if(b.action==="clSubmit"){
     check(t.owner===user.name&&status!=="待复核","仅负责人可提交待办");
-    check(["履约确认","异常上报","处置完成"].includes(b.outcome),"请选择核查结论");
-    if(b.outcome!=="异常上报"){
+    check(["履约确认","异常上报","处置完成","申请延期","申请豁免"].includes(b.outcome),"请选择核查结论");
+    if(b.outcome==="申请延期"){
+     check(valid(b.newDue)&&b.newDue>t.due&&b.newDue>today,"新期限须晚于原截止日和今天");
+     event.from=t.due;event.to=b.newDue;
+    }else if(b.outcome==="申请豁免"){
+     event.from=t.due;
+    }else if(b.outcome!=="异常上报"){
      check(!result.gap&&(!t.metric||today>=t.cut),"请先补齐已结束期间的有效底稿");
      check(!result.miss||b.outcome==="处置完成","未达约定须先上报异常并跟踪处置");
      check(handling(t)===(b.outcome==="处置完成"),"请核对异常处置阶段");
@@ -90,7 +97,12 @@ const clauseBook=(()=>{
     if(b.action==="clReview"){
      check(same(prior.result,result),"财务依据已变化，请退回重新核查");
      if(prior.file)check((notes.文档资料||[]).some(r=>r.id===prior.file&&r.文件名称===prior.fileName),"附件已变化，请退回补充");
-     event.action=prior.outcome==="异常上报"?"clFlag":"clAccept";
+     event.submission=prior.id;
+     if(prior.outcome==="申请延期"){
+      check(prior.from===t.due&&valid(prior.to)&&prior.to>today,"拟延期日期已过或原期限变化，请退回重新申请");
+      check(!list.some(x=>x!==t&&x.project===project&&x.name===t.name&&x.title===t.title&&x.due===prior.to),"该期限已有相同条款，请核对");
+      Object.assign(event,{action:"clExtend",from:t.due,to:prior.to});t.due=prior.to;
+     }else event.action=prior.outcome==="申请豁免"?"clWaive":prior.outcome==="异常上报"?"clFlag":"clAccept";
     }
    }
   }
@@ -100,9 +112,13 @@ const clauseBook=(()=>{
  function report(db,projects,today){
   const rows=projects.flatMap(p=>all(db,p.id).map(t=>{
    const a=inspect(db,t,today);
-   return [p.项目名称,t.name,t.kind,t.title,rule(t),a.result.label,t.due,t.owner,a.status,t.events.at(-1).comment||"—"].map(esc);
+   const outcomes=t.events.filter(e=>["clExtend","clWaive","clAccept"].includes(e.action)).map(e=>{
+    const submission=t.events.find(s=>s.id===e.submission);
+    return [e.action==="clExtend"?e.from+" 延至 "+e.to:e.action==="clWaive"?"豁免":"完成",submission?.basis,e.actor,e.comment].filter(Boolean).join(" · ")
+   });
+   return [p.项目名称,t.name,t.kind,t.title,rule(t),a.result.label,t.due,t.owner,a.status+(a.escalated?" · 逾期督办":""),outcomes.join(" / ")||t.events.at(-1).comment||"—"].map(esc);
   }));
-  return rows.length?'<p>投资条款核查 · 当前台账，指标取约定期间。异常处置完成后仍保留原财务对比结果。</p>'+table(["项目","协议","类型","条款","核查口径","比对","截止日","负责人","状态","最近说明"],rows):"";
+  return rows.length?'<p>投资条款核查 · 当前台账，指标取约定期间。异常处置完成后仍保留原财务对比结果。</p>'+table(["项目","协议","类型","条款","核查口径","比对","截止日","负责人","状态","处理依据及复核记录"],rows):"";
  }
  return {kinds,metrics,period,all,rule,handling,inspect,apply,report};
 })();

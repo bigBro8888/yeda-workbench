@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -160,7 +160,7 @@ const demoData=(()=>{
     edge[key]=round(10*fraction);
     if(i===5){
      edge[key]=8;edge["累计已投金额（万元）"]=amount-840;
-     intakeCore.changeEquity(edge,{date:"2024-09-12",type:"追加投资",after:10,amount:840,round:"A+ 轮",basis:"沐山光电 A+ 轮增资协议"},r.基金经理,"2024-09-12");
+     intakeCore.changeEquity(edge,{date:"2024-09-12",type:"追加投资",after:10,amount:120,currency:"USD",fxRate:"7.0000",round:"A+ 轮",basis:"沐山光电 A+ 轮增资协议"},r.基金经理,"2024-09-12");
     }
     const diluted=round(history.find(x=>x.估值基准日==="2025-12-31")["最新持股比例（%）"]*fraction);
     intakeCore.changeEquity(edge,{date:"2025-12-17",type:"融资稀释",after:diluted,basis:p.企业简称+"第二轮增资协议"},r.基金经理,"2025-12-17");
@@ -499,7 +499,14 @@ const demoData=(()=>{
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance"].includes(mode))collectionExamples(d);
+  d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
+  d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
+  if(mode==="governance"){
+   const u={name:"演示用户",role:"管理员",local:true};
+   clauseBook.apply(d,{action:"clCreate",project:"P6",kind:"信息披露",contract:d.notes.P6.协议签订[0].id,title:"提交经营范围变更备案回执",lead:10,owner:u.name,supervisor:"模拟督办员",due:"2026-12-10"},u,"2026-11-28","gov-filing");
+   governanceCore.apply(d,{action:"govTask",target:"P6",meeting:d.notes.P6.公司三会[1].id,basis:"董事会决议 2026 年第 8 号",resolution:"控制年度设备支出，按月复核执行进度。",text:"提交四季度预算执行情况及差异说明",owner:u.name,due:"2026-12-25"},u,"2026-11-30","gov-budget");
+  }
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
   return d;
  }

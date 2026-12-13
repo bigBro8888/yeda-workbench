@@ -1,0 +1,9 @@
+.gv-desk .bar{align-items:center;gap:12px;flex-wrap:wrap}
+.gv-desk .bar span,.gv-desk p,.gv-source small,.eq-fx{color:#556983;font-size:13px}
+.gv-desk summary{cursor:pointer;color:#1a59ad}
+.gv-desk td,.gv-source{overflow-wrap:anywhere}
+.gv-source{padding:14px 18px;border-left:3px solid #275da3;background:#f1f6fc;color:#193450;line-height:1.65;margin:12px 0}
+.gv-source p{margin:6px 0}
+.eq-fx{display:block;line-height:1.6;font-variant-numeric:tabular-nums}
+#cl-extension[hidden]{display:none!important}
+@media(max-width:640px){.gv-desk .bar{align-items:flex-start}.gv-source{padding:10px}}

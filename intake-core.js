@@ -263,11 +263,11 @@ const intakeCore=(()=>{
    const flow=t.remedy||{};
    const status=flow.status||(t.closed||t.status==="已完成"?"已销号":t.signal?"整改中":"待分派");
    const due=flow.due||(t.signal?t.due:"")||"";
-   const source=t.manual?["手工登记",risk.发生日期]:t.risk?["财报",t.period]:["预警",t.date];
+   const source=t.manual?["手工登记",risk.发生日期]:t.risk?["财报",t.period]:[t.governance?"治理决议":"预警",t.date];
    return {id:t.id,target:t.target,risk:t.risk,name:t.name||projects.get(t.target)?.项目名称||"原项目",
     text:risk?.风险内容||t.text||t.period||"请核对原始档案",level:risk?.风险级别,source:source.filter(Boolean).join(" · "),
     status,due,late:!!due&&due<today&&status!=="已销号",owner:flow.owner||t.assignee||"",events:flow.events||[],
-    salesTask:t.sales?t:null,approval,manual:!!t.manual,prior:t.result||risk?.整改结果};
+    governance:t.governance,salesTask:t.sales?t:null,approval,manual:!!t.manual,prior:t.result||risk?.整改结果};
   });
  }
  const flowTypes=["投资付款","退出回款","现金分红"];
@@ -337,8 +337,20 @@ const intakeCore=(()=>{
   }
   return cost;
  }
+ const currencies=["CNY","USD","HKD","EUR","JPY","GBP","SGD","CHF","AUD","CAD"];
+ function convertRound(b){
+  const currency=b.currency||"CNY",original=String(b.amount??"").trim(),rate=String(b.fxRate??(currency==="CNY"?"1":"")).trim();
+  check(currencies.includes(currency)&&/^\d{1,10}(?:\.\d{1,6})?$/.test(original)&&+original>0,"请填写正数原币金额（万，最多六位小数）");
+  check(/^\d{1,6}(?:\.\d{1,8})?$/.test(rate)&&+rate>0&&(currency!=="CNY"||+rate===1),"请填写每单位原币折合的人民币汇率，人民币汇率为 1");
+  const units=(v,n)=>BigInt(v.split(".")[0]+(v.split(".")[1]||"").padEnd(n,"0"));
+  const rmb=(units(original,6)*units(rate,8)+50000000n)/100000000n;
+  check(rmb>0n,"人民币折算结果不足一分");
+  const converted=String(rmb/1000000n)+"."+String(rmb%1000000n).padStart(6,"0");
+  return {currency,foreignAmount:original,fxRate:rate,amount:currency==="CNY"?original:converted};
+ }
  function addRound(link,b,entry){
-  const before=String(link[invested]),amount=String(b.amount??"").trim(),round=String(b.round??"").trim();
+  const fx=convertRound(b);
+  const before=String(link[invested]),amount=fx.amount,round=String(b.round??"").trim();
   const valid=v=>/^\d{1,10}(?:\.\d{1,6})?$/.test(v);
   check(valid(before)&&valid(amount)&&+amount>0,"请核对已投成本、追加金额（万元，最多六位小数）");
   check(round&&round.length<=40,"请填写投资轮次");
@@ -347,7 +359,7 @@ const intakeCore=(()=>{
   const sum=micro(before)+micro(amount);
   const after=String(sum/1000000n)+"."+String(sum%1000000n).padStart(6,"0");
   check(valid(after),"追加后超出金额范围");
-  Object.assign(entry,{round,amount,costBefore:before,costAfter:after});
+  Object.assign(entry,{round,...fx,costBefore:before,costAfter:after});
   link[invested]=after;
  }
  function changeEquity(link,b,actor,today){
@@ -453,6 +465,21 @@ const intakeCore=(()=>{
   if(v.flows?.length)check(JSON.stringify(projectFlows(db,t,v.flows,today))===JSON.stringify(v.flows),"流水关联档案已变化，请退回核实");
  }
  function apply(db,b,user,today,id){
+  if(b.action==="equityChange"){
+   check(["管理员","经办人"].includes(user.role),"无权益登记权限");
+   const fund=[...db.自管基金,...db.参股基金].find(x=>x.id===b.owner);
+   check(fund&&["已投子基金信息","已投项目信息"].includes(b.section),"出资主体或分类无效");
+   const notes=db.notes[b.owner],n=notes?.[b.section]?.find(x=>x.id===b.id);
+   const direct=b.section==="已投项目信息";
+   const target=(direct?db.直投项目管理:[...db.自管基金,...db.参股基金]).find(x=>x.id===n?.关联档案);
+   check(target&&String(n[shareKey])===String(b.prior),"投资关系已变化，请刷新核对");
+   check(direct||b.type!=="追加投资","仅直投项目可登记追加投资");
+   const e=changeEquity(n,b,user.name,today);
+   if(e.amount&&fund.已投资金额!=null&&Number.isFinite(+fund.已投资金额))fund.已投资金额=Number((+fund.已投资金额+Number(e.amount)).toFixed(6));
+   (notes.变更记录??=[]).unshift({操作:[target.项目名称||target.基金名称,e.type,e.before+"% → "+e.after+"%",e.date].join(" · "),填写人:user.name,填写时间:today});
+   return
+  }
+  if(b.action.startsWith("gov"))return (typeof module!=="undefined"&&module.exports?require("./governance.js"):governanceCore).apply(db,b,user,today,id);
   if(b.action.startsWith("deal"))return (typeof module!=="undefined"&&module.exports?require("./deal-core.js"):dealCore).apply(db,b,user,today,id);
   if(b.action.startsWith("source"))return (typeof module!=="undefined"&&module.exports?require("./sourcing-core.js"):sourcingCore).apply(db,b,user,today,id);
   if(b.action==="indicatorSave")return configure(db,b,user,today,id);
@@ -510,6 +537,7 @@ const intakeCore=(()=>{
    }else if(action==="riskSubmit"){
     check((user.local||flow.owner===actor)&&flow.owner&&["整改中","已退回"].includes(flow.status),"仅当前负责人可提交整改");
     check(valid(b.reason,1000)&&valid(b.evidence,500),"请填写整改措施和可核验的凭证编号或依据");
+    if(item.governance)check(b.files?.length===1&&b.files[0].size>0,"会议决议整改必须上传附件");
     if(item.sales)event.sales=refreshSales(db,item,today);
     Object.assign(event,{reason:b.reason.trim(),evidence:b.evidence.trim(),files:b.files||[]});
     for(const f of event.files){
@@ -524,6 +552,7 @@ const intakeCore=(()=>{
     check(valid(b.reason,500),"请填写复核意见");
     event.reason=b.reason.trim();
     const ok=action==="riskApprove";
+    if(ok&&item.governance)check(last.files?.length&&last.files.every(f=>db.notes[item.target]?.文档资料?.some(n=>n.id===f.id&&n.任务编号===item.id&&n.文件名称===f.name)),"请先核对整改附件");
     if(ok&&item.sales)check(JSON.stringify(last.sales)===JSON.stringify(refreshSales(db,item,today)),"提交后营收底稿有变，请退回重新核实");
     flow.status=ok?"已销号":"已退回";
     if(risk)risk.状态=ok?"已整改":"整改退回";
@@ -687,6 +716,6 @@ const intakeCore=(()=>{
   });
   return {name:file.name,base64};
  }
- return {positionBase,positionAudit,deltaPositions,taskValues,schemaFor,snapshot,existing,riskAt,costAt,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
+ return {positionBase,positionAudit,deltaPositions,taskValues,schemaFor,snapshot,existing,riskAt,costAt,currencies,convertRound,changeTypes,equityAt,changeEquity,flowTypes,flowTotals,projectFlows,positions,managed,refreshSales,salesScan,salesTrend,manualId,approvedRisk,riskState,openRisk,riskCases,riskDetails,fields,apply,parse,qName,evidence,calendar,alertFor,quarterCode,quarterNo};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=intakeCore;

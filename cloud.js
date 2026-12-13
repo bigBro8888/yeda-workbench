@@ -66,6 +66,7 @@ const cloud = (() => {
    mode.add(new Option("验收演示","review"));
    mode.add(new Option("组合演示","strategy"));
    mode.add(new Option("报送演示","indicators"));
+   mode.add(new Option("子基金季报演示","filing"));
    mode.add(new Option("初筛演示","screening"));
    mode.add(new Option("投决演示","deals"));
    mode.add(new Option("治理演示","governance"));

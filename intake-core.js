@@ -657,6 +657,17 @@ const intakeCore=(()=>{
   }
   const t=tasks.find(x=>x.id===b.id);check(t,"任务不存在");
   const editable=["待填报","已退回"].includes(t.status);
+  if(action==="extendFiling"){
+   check(editable&&writer,"仅经办人或管理员可为待填报、已退回的任务延期");
+   check(b.prior===t.due,"截止日已变化，请重新核对");
+   check(typeof b.due==="string"&&validDate(b.due)&&b.due>=today&&b.due>t.due,"新截止日须晚于原截止日且不早于今天");
+   check(typeof b.reason==="string"&&b.reason.trim()&&b.reason.length<=300,"请填写延期依据，最多 300 字");
+   const reason=b.reason.trim(),prior=t.due;
+   (t.extensions??=[]).push({prior,due:b.due,actor,date:today,reason});
+   t.due=b.due;delete t.alertDate;
+   log(t,"填报延期 · "+prior+" → "+t.due+" · "+reason);
+   return;
+  }
   if(action==="submit"){
    check(editable&&(writer||user.role==="外部填报"),"当前任务不可填报");
    if(!t.submissions && t.values)t.submissions=[{actor:t.submitter,values:t.values,reason:t.reason,files:[]}];

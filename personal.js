@@ -33,11 +33,11 @@ const personal=(()=>{
  function home(){
   const favorites=read("stars").filter(find);
   const mine=notes().filter(x=>!x.signal&&x.assignee===actor()&&!x.closed);
-  const tasks=(db.settings.intake||[]).filter(t=>!["已完成","已取消","整改中"].includes(t.status)&&(t.manager===actor()||(t.status==="待审核"&&["管理员","审批人"].includes(team?.user.role))));
+  const tasks=(db.settings.intake||[]).filter(t=>intakeDesk.mine(t));
   const reviews=(db.settings.fundraising||[]).flatMap(x=>(x.changes||[]).filter(c=>c.status==="待复核"&&(!team||(["审批人","管理员"].includes(team.user.role)&&c.by!==actor()))).map(c=>["待复核","认缴变更",esc(x.name+" · "+c.kind),jump("复核","募资管理",x.fund,"复核")]));
-  const rows=[...liquidationDesk.inbox(),...capitalDesk.inbox(),...governanceDesk.inbox(),...dealDesk.inbox(),...clauseDesk.inbox(),...resolutionDesk.inbox(),...diligenceDesk.inbox(),...reviews,...(db.settings.fundraising||[]).filter(x=>x.owner===actor()&&x.stage<4).map(x=>[x.due,"募资跟进",esc(x.name+" · "+fundraising.stages[x.stage]),jump("跟进","募资管理",x.fund,"本人")]),...myRisks().map(x=>[x.due||"待分派","风险整改",esc(x.name+" · "+x.status+" · "+x.text),btn("处置","inbox-resolve",x.id,"link")]),...mine.map(x=>[x.due,"跟进",jump(x.text,x.kind,x.target),action("处理","resolve",x.id)]),...tasks.map(t=>[t.due,"季度报送",esc([t.name,t.period,t.status,intakeCore.alertFor(t,day())].filter(Boolean).join(" · ")),jump("查看","投后管理","","报送任务",t.status)])].sort((a,b)=>a[0].localeCompare(b[0]));
+  const rows=[...liquidationDesk.inbox(),...capitalDesk.inbox(),...governanceDesk.inbox(),...dealDesk.inbox(),...clauseDesk.inbox(),...resolutionDesk.inbox(),...diligenceDesk.inbox(),...reviews,...(db.settings.fundraising||[]).filter(x=>x.owner===actor()&&x.stage<4).map(x=>[x.due,"募资跟进",esc(x.name+" · "+fundraising.stages[x.stage]),jump("跟进","募资管理",x.fund,"本人")]),...myRisks().map(x=>[x.due||"待分派","风险整改",esc(x.name+" · "+x.status+" · "+x.text),btn("处置","inbox-resolve",x.id,"link")]),...mine.map(x=>[x.due,"跟进",jump(x.text,x.kind,x.target),action("处理","resolve",x.id)]),...tasks.map(t=>[t.due,t.status==="待审核"?"季报审核":"季度报送",esc([t.name,t.period,t.status,intakeCore.alertFor(t,day())].filter(Boolean).join(" · ")),btn(t.status==="待审核"?"审核报送":t.status==="已退回"?"补报":"去填报",t.status==="待审核"?"inbox-review":"inbox-form",t.id,"link")+btn("详情","inbox-view",t.id,"link")])].sort((a,b)=>a[0].localeCompare(b[0]));
   const alerts=riskMonitor.signals(db,day());
-  const workRow=([d,...rest])=>[(d<day()?"逾期 · ":"")+esc(d),...rest];
+  const workRow=([d,...rest])=>[(rest[0]==="季报审核"?"填报截止 · ":d<day()?"逾期 · ":"")+esc(d),...rest];
   return (alerts.length?panel('<div class="bar"><h3>在管项目监测 · '+alerts.length+' 条线索</h3>'+jump("核对并交办 →","投后管理","","风险监测")+'</div><p>'+esc([...new Set(alerts.map(x=>x.type))].map(k=>k+" "+alerts.filter(x=>x.type===k).length).join("　·　"))+'</p>',"monitor-line"):"")+(favorites.length?panel('<div class="bar"><h3>我的收藏</h3>'+action("管理","library")+'</div><div class="desk-links">'+favorites.slice(0,8).map(p=>jump(title(find(p)),...p)).join("")+'</div>'):"")+(rows.length?panel('<div class="bar"><h3>我负责的事项 · '+rows.length+'</h3>'+action("下载日历","calendar")+'</div>'+table(["截止日","类型","事项","操作"],rows.slice(0,5).map(workRow))+(rows.length>5?'<details class="more-work"><summary>查看其余 '+(rows.length-5)+' 项</summary>'+table(["截止日","类型","事项","操作"],rows.slice(5).map(workRow))+'</details>':"")):"");
  }
  function calendar(){
@@ -49,7 +49,7 @@ const personal=(()=>{
   for(const t of resolutionDesk.mine())items.push(["res-"+t.id,t.due,t.subject+" · "+t.title]);
   for(const x of myRisks())if(x.due)items.push([x.id,x.due,x.name+" · 风险整改 · "+x.status]);
   for(const m of db.settings.committees||[])if(m.status==="表决中"&&(m.author===actor()||m.members.includes(actor())))items.push([m.id,m.date,m.subject]);
-  for(const t of db.settings.intake||[])if(!["已完成","已取消","整改中"].includes(t.status)&&(t.manager===actor()||(t.status==="待审核"&&["管理员","审批人"].includes(team?.user.role))))items.push([t.id,t.due,t.name+" · "+t.period+" 报送"]);
+  for(const t of db.settings.intake||[])if(intakeDesk.mine(t))items.push([t.id,t.due,t.name+" · "+t.period+" 报送 · "+t.status]);
   if(!items.length)throw Error("暂无可导出的事项");
   const stamp=new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
   const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Investment Management System//Calendar//ZH",...items.flatMap(([id,d,t])=>["BEGIN:VEVENT","UID:"+safe(id)+"@yeda.local","DTSTAMP:"+stamp,"DTSTART;VALUE=DATE:"+d.replaceAll("-",""),"SUMMARY:"+safe(t),"END:VEVENT"]),"END:VCALENDAR"];

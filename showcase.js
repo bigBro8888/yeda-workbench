@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -393,16 +393,27 @@ const demoData=(()=>{
   // A separate exercise with incomplete submissions. Never change existing archives.
   const q="2026Q3";
   const tasks=d.settings.intake;
-  for(const [fund,stage] of [[d.自管基金[2],"已退回"],[d.自管基金[5],"待填报"],[d.参股基金[0],"待审核"]]){
+  const exercise=mode==="filing";
+  const pending=exercise?[[d.自管基金[2],"已退回"],[d.自管基金[3],"待填报"]]:
+   [[d.自管基金[2],"已退回"],[d.自管基金[5],"待填报"],[d.参股基金[0],"待审核"]];
+  for(const [fund,stage] of pending){
    const n=d.notes[fund.id],entry=n.基金估值.find(x=>x.定期估值季度===q);
    n.基金估值=n.基金估值.filter(x=>x!==entry);
    n.定期报告=n.定期报告.filter(x=>x.任务编号!=="filing-"+fund.id+q);
    const task=tasks.find(x=>x.target===fund.id&&x.period===q);
-   if(task){
+   if(exercise&&stage==="待填报"){
+    if(task)tasks.splice(tasks.indexOf(task),1);
+    intakeCore.apply(d,{action:"create",period:q,due:"2026-10-25",targets:[fund.id]},{name:"运营管理部",role:"管理员"},"2026-10-01","filing-late");
+   }else if(task){
     const reason="请在持仓说明中补充与上季核对的依据。",v=task.submissions.at(-1);
     task.status=stage;task.reason=reason;delete task.reviewer;
     v.approved=false;v.reason=reason;
     task.history.at(-1).label="退回 · "+reason;
+    if(exercise){
+     const reference=new Date().toLocaleDateString("sv-SE");
+     intakeCore.apply(d,{action:"extendFiling",id:task.id,prior:task.due,due:shift(reference>"2026-10-25"?reference:"2026-10-25",7),reason:"补充上季持仓核对依据，约定一周内补交。"},
+      {name:"运营管理部",role:"管理员"},reference,"filing-extra");
+    }
    }else{
     const t={id:"sample-q3-"+fund.id,target:fund.id,kind:"子基金",name:fund.基金名称,manager:fund.基金经理,period:q,status:stage,due:"2026-10-25",history:[{actor:fund.基金经理,date:"2026-10-01",label:"创建任务"}]};
     if(stage==="待审核"){
@@ -533,7 +544,7 @@ const demoData=(()=>{
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals","governance","capital","allocation","liquidation","relations"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
   d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
   if(mode==="governance"){

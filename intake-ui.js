@@ -3,14 +3,21 @@ const intakeDesk=(()=>{
  const tasks=()=>db.settings.intake||[];
  const button=(text,action,id="",style="link")=>btn(text,"inbox-"+action,id,style);
  const late=t=>["待填报","已退回"].includes(t.status)&&t.due<day();
+ const pending=t=>["待填报","已退回"].includes(t.status);
+ const reviewable=t=>t.status==="待审核"&&(!team||(["管理员","审批人"].includes(team.user.role)&&t.submitter!==actor()));
+ const mine=t=>reviewable(t)||pending(t)&&writable()&&(t.manager===actor()||showingDemo&&t.kind==="子基金");
+ function taskActions(t){
+  if(reviewable(t))return button("审核","review",t.id);
+  if(!pending(t)||!writable())return "";
+  return button("填报","form",t.id)+button("催办","reminder",t.id)+button("延期","extend",t.id)+(team?button("填报链接","link",t.id):"");
+ }
  const jump=(text,filter)=>btn(text,"cloudGo",JSON.stringify(["投后管理","","报送任务",filter]),sub===filter?"active":"");
  function screen(){
   if(sub==="经营指标")return indicatorDesk.screen();
   const all=tasks(),shown=all.filter(t=>!sub||(sub==="逾期"?late(t):t.status===sub));
   const tabs=["","待填报","逾期","待审核","已退回","整改中","已完成","已取消"].map(s=>jump((s||"全部")+" "+all.filter(t=>!s||(s==="逾期"?late(t):t.status===s)).length,s)).join("");
   const rows=shown.map(t=>{
-   const editable=["待填报","已退回"].includes(t.status);
-   const actions=button("详情","view",t.id)+(editable?button("填报","form",t.id)+button("催办","reminder",t.id)+(team?button("填报链接","link",t.id):""):t.status==="待审核"?button("审核","review",t.id):t.status==="整改中"?button(t.remedy?.status||"待分派","resolve",t.id):"");
+   const actions=button("详情","view",t.id)+taskActions(t)+(t.status==="整改中"?button(t.remedy?.status||"待分派","resolve",t.id):"");
    return [esc(t.period),esc(t.kind)+(indicatorDesk.version(t)?"<br><small>"+esc(indicatorDesk.version(t))+"</small>":""),esc(t.name),esc(t.manager),esc(t.due),'<span class="rv-tag '+(late(t)?"pending":"")+'">'+esc(t.status)+(late(t)?" · 逾期":"")+'</span>',esc(t.reminded||"—"),esc(intakeCore.alertFor(t,day())||"—"),actions];
   });
   const done=all.filter(t=>["整改中","已完成"].includes(t.status)).length;
@@ -303,10 +310,21 @@ const intakeDesk=(()=>{
   const t=tasks().find(x=>x.id===id);if(!t)throw Error("任务不存在");
   const op=(text,key)=>button(text,key,id,"primary");
   const reason='<label>处理意见<textarea id="in-reason" maxlength="500"></textarea></label>';
-  if(a==="view")return modal("任务详情",details(t)+(t.risk?button("查看风险处置","resolve",id):"")+(["待填报","已退回"].includes(t.status)?button("取消本次任务","cancel",id):""));
+  if(a==="view")return modal("任务详情",details(t)+(t.risk?button("查看风险处置","resolve",id):"")+(pending(t)&&writable()?button("取消本次任务","cancel",id):""));
   if(a==="review")return modal("审核报送",details(t)+positionReview.reviewNote(t)+indicatorDesk.review(t)+reason+button("退回修改","reject",id)+op("确认审核并入账","approve"));
 
-  if(a==="reminder")return modal("催办记录",'<p>请在联系填报人后登记。系统不会代发消息。</p><textarea readonly>'+esc(t.name+"，请于 "+t.due+" 前提交 "+t.period+" 经营数据。")+'</textarea>'+op("已催办，登记日期","remind"));
+  if(a==="extend"){
+   const next=new Date(Date.parse(t.due)+86400000).toISOString().slice(0,10);
+   return modal("延长填报期限",'<p>'+esc(t.name+" · "+t.period+" · "+t.status)+'</p><p>当前截止日 '+esc(t.due)+'。仅调整本期任务，原填报版本和催办记录保留。</p>'+
+    '<label>新截止日<input id="in-due" type="date" required min="'+esc(next>day()?next:day())+'" data-prior="'+esc(t.due)+'"></label>'+
+    '<label>延期依据<textarea id="in-reason" required maxlength="300" placeholder="请填写沟通结果或审批依据"></textarea></label>'+op("确认延期","extendFiling"));
+  }
+  if(a==="extendFiling")return mutation({action:a,id,due:val("due"),prior:$("#in-due").dataset.prior,reason:val("reason")});
+  if(a==="reminder"){
+   const message=t.name+"，"+t.period+" "+(t.status==="已退回"?"报送已退回，请补正":"经营数据待填报，请提交")+
+    (late(t)?"。截止日 "+t.due+" 已过，请尽快处理。":"。请于 "+t.due+" 前完成。")+(t.reason?" 退回原因 · "+t.reason:"");
+   return modal("催办记录",'<p>请在联系填报人后登记。系统不会代发消息。</p><textarea readonly>'+esc(message)+'</textarea>'+op("已催办，登记日期","remind"));
+  }
   if(a==="link")return modal("外部填报授权",'<p>持链接者可查看本任务的填报内容并提交一次。重新生成后原链接失效。请通过可信渠道交给指定填报人。</p>'+button("撤销现有链接","revoke",id)+op("生成新链接","issue"));
   if(a==="issue"||a==="revoke"){
    const res=await teamRequest("intake",{action:a,id,revision:team.revision});
@@ -343,5 +361,5 @@ const intakeDesk=(()=>{
  document.addEventListener("change",e=>{
   if(e.target.id==="risk-fund")navigate("投后管理",e.target.value,"组合风险");
  });
- return {openForm:id=>action("form",id),screen,mutation,register,resolve,cases,riskAction,portfolio};
+ return {taskActions,mine,openForm:id=>action("form",id),screen,mutation,register,resolve,cases,riskAction,portfolio};
 })();

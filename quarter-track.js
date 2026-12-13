@@ -16,7 +16,7 @@ const quarterTrack=(()=>{
  }
  function model(root,selection,snapshot){
   const options=periods();
-  const [wanted,filter]=selection.split("~"),i=options.find(x=>M.label(x)===wanted)??options[0],q=M.label(i),cut=fundReturns.end(i);
+  const [wanted,filter,level]=selection.split("~"),i=options.find(x=>M.label(x)===wanted)??options[0],q=M.label(i),cut=fundReturns.end(i);
   const graph=snapshot||investor.trace(db,root,cut),children=new Map();
   for(const x of graph.rows)if(x.k==="已投子基金信息"&&x.t&&!x.warning){
    if(!children.has(x.t))children.set(x.t,[]);
@@ -30,13 +30,15 @@ const quarterTrack=(()=>{
     return org?(n.财务情况||[]).filter(s=>s.报表类型==="季度报表"&&quarterly.index(s.年度+"年"+s.期间)===i):
      (n.基金估值||[]).filter(s=>quarterly.index(s.定期估值季度)===i);
    });
-   const doc=!org&&(db.notes[p.id]?.定期报告||[]).some(r=>quarterly.index(String(r.报告年度)+r.报告季度)===i);
+   const reports=org?[]:(db.notes[p.id]?.定期报告||[]).filter(r=>quarterly.index(String(r.报告年度)+r.报告季度)===i);
+   const doc=reports.length>0;
    const t=matches[0],r=records[0],fields=intakeCore.fields(kind).slice(0,org?4:1);
    let issue="";
    if(records.length>1||matches.length>1)issue="同季多份底稿或任务";
    else if(r&&org&&r.币种!=="人民币")issue="需核实币种";
    else if(r&&fields.some(k=>M.val(r[k])==null))issue="缺少必填指标";
    else if(t&&ordinary(t)&&(!r||r.任务编号!==t.id||(org?fields:intakeCore.fields(kind)).some(k=>M.val(r[k])!==M.val(t.values?.[k]))))issue="入账记录与审核结果不符";
+   else if(!org&&t&&ordinary(t)&&!reports.some(d=>d.任务编号===t.id))issue="缺少对应的审核季报";
    else if(t&&!ordinary(t)&&(r||doc))issue="已有同季度档案，请核对后处理";
    else if(!r&&doc)issue="有定期报告，缺少估值";
    else if(!r&&!t&&projects.length>1)issue="同一企业有多份档案，请指定报送主体";
@@ -59,7 +61,7 @@ const quarterTrack=(()=>{
   const live=intakeCore.riskDetails(db,day(),ids).filter(r=>r.status!=="已销号");
   const ready=firms.filter(f=>f.ready),issues=[...graph.issues];
   const sales=M.total(ready,"amount"),profit=M.total(ready,"profit");
-  return {root,q,cut,i,options,filter,firms,funds,live,historical,issues,sales,profit,ready};
+  return {root,q,cut,i,options,filter,direct:level==="直接",firms,funds,live,historical,issues,sales,profit,ready};
  }
  function badgeFor(x){
   const flag=x.overdue||x.issue||!x.ready;
@@ -77,8 +79,7 @@ const quarterTrack=(()=>{
   if(!t&&!x.ready&&!x.issue&&writable())return action("下发任务","plan",p.id);
   const items=x.matches.map(t=>taskBtn("详情","view",t.id));
   if(!x.issue&&t){
-   if(["待填报","已退回"].includes(t.status)&&writable())items.unshift(taskBtn("填报","form",t.id),taskBtn("催办","reminder",t.id));
-   if(t.status==="待审核"&&(!team||["管理员","审批人"].includes(team.user.role)))items.unshift(taskBtn("审核","review",t.id));
+   items.unshift(intakeDesk.taskActions(t));
    if(t.status==="整改中")items.unshift(taskBtn("处置","resolve",t.id));
   }
   if(x.r)items.push(action("查底稿","source",p.id));
@@ -93,10 +94,46 @@ const quarterTrack=(()=>{
    table(["本基金","报告期","期末净资产","定期报告"],[[esc(M.name(m.root)),m.q,link(navValue==null?"核对估值":num(navValue),page,rid,"运营管理","基金估值"),link(reported?"查看报告":"补充报告",page,rid,"日常管理","定期报告")]])+
    (parents.length?'<h3>直接出资基金</h3>'+table(["基金名称","实缴金额","持有比例","操作"],parents.map(x=>[esc(M.name(x.r)),num(x.amount),x.part==null?"—":num(x.part*100)+"%",link("查看上级报送进度",fundPage(x.r),x.r.id,nav,tabs[1],m.q)])):"");
  }
+ function sliceFunds(m,direct=m.direct){
+  return direct?m.funds.filter(x=>x.paths.some(r=>r.depth===1)):m.funds;
+ }
+ function selection(q,filter,direct){
+  return q+(direct?"~"+(filter||"全部")+"~直接":filter&&filter!=="全部"?"~"+filter:"");
+ }
+ function fundProgress(m){
+  const rows=sliceFunds(m),direct=sliceFunds(m,true).length;
+  const count=status=>rows.filter(x=>x.status===status).length;
+  const ready=rows.filter(x=>x.ready).length,late=rows.filter(x=>x.overdue).length;
+  const lateReturns=rows.filter(x=>x.overdue&&x.status==="已退回").length;
+  const choices=[["直接持有",direct,"direct"],["全部层级",m.funds.length,"all"]].map(([label,n,value])=>
+   '<button type="button" data-a="qt-level" data-v="'+value+'" aria-pressed="'+(m.direct===(value==="direct"))+'">'+label+" "+n+'</button>').join("");
+  return '<div class="qt-scope"><div role="group" aria-label="子基金层级">'+choices+'</div>'+
+   '<span>按基金去重 · '+(m.direct?"仅本基金直接出资":"含间接持有")+'</span></div>'+
+   metrics([["已齐备",ready+" / "+rows.length,"审核入账 "+count("已入账")+" · 已有底稿 "+count("已有底稿")],
+    ["待填报",count("待填报")+" 支","已逾期 "+(late-lateReturns)+" · 未下发 "+count("未下发")],
+    ["退回补报",count("已退回")+" 支","补报逾期 "+lateReturns+" 支"],
+    ["待审核",count("待审核")+" 支","另有 "+count("待核对")+" 支待核对"]]);
+ }
+ function fundStatus(x){
+  const t=x.t,v=t?.submissions?.at(-1),version=t?.submissions?.length;
+  const hint=x.status==="已退回"?t.reason:x.status==="已入账"?[v?.reviewer||t.reviewer,v?.reviewDate].filter(Boolean).join(" · "):
+   x.status==="待审核"?[v?.actor||t.submitter,v?.date].filter(Boolean).join(" · "):"";
+  const details=[version?"第 "+version+" 版":"",hint].filter(Boolean).join(" · ");
+  return badgeFor(x)+(details?'<small>'+esc(details)+'</small>':"");
+ }
+ function deadline(x){
+  const t=x.t;
+  if(!t)return "无任务";
+  const last=t.extensions?.at(-1),days=x.overdue?Math.round((Date.parse(day())-Date.parse(t.due))/86400000):0;
+  return esc(t.due)+(days?'<small class="qt-late">已逾期 '+days+' 天</small>':"")+
+   (last?'<small>原期限 '+esc(last.prior)+'</small>':"")+
+   (t.reminded?'<small>上次催办 '+esc(t.reminded)+'</small>':"");
+ }
  function collection(m,org){
-  const data=org?m.firms:m.funds,scope=org?"企业":"子基金";
+  const data=org?m.firms:sliceFunds(m),scope=org?"企业":"子基金";
   const modes={全部:data,待跟进:data.filter(x=>!x.ready),待审核:data.filter(x=>x.status==="待审核"),逾期:data.filter(x=>x.overdue),已齐备:data.filter(x=>x.ready)};
   if(!org){
+   modes.待填报=data.filter(x=>x.status==="待填报");
    modes.已退回=data.filter(x=>x.status==="已退回");
    modes.未披露持仓=data.filter(x=>x.ready&&positionReview.status(x).state==="未披露");
   }
@@ -106,13 +143,13 @@ const quarterTrack=(()=>{
   const requests=data.filter(x=>x.status==="未下发");
   const bar='<div class="qt-bar">'+Object.entries(modes).map(([k,v])=>action(k+" "+v.length,"filter",k,k===filter?"active":"")).join("")+
    (writable()&&requests.length?action("批量下发","plan","","primary"):"")+'</div>';
-  if(!org&&!data.length)return ownFiling(m);
+  if(!org&&!m.funds.length)return ownFiling(m);
   if(!data.length)return note("截至 "+m.cut+"，该基金未登记有效的"+scope+"持仓。请核实关联档案及生效日期。");
   const rows=list.map(x=>[
-   '<div class="qt-name">'+source(x)+(org?indicatorDesk.link(x.p.id,m.q):"")+trace(x)+'</div>',badgeFor(x),
+   '<div class="qt-name">'+source(x)+(org?indicatorDesk.link(x.p.id,m.q):"")+trace(x)+'</div>',org?badgeFor(x):fundStatus(x),
    esc(x.t?.manager||x.p.项目经理||x.p.基金经理||"待指定"),
-   esc(x.t?.due||"无任务"),
-   num(x.amount),...(org?[num(x.profit)]:[positionReview.cell(x)]),controls(x)
+   deadline(x),
+   num(x.amount),...(org?[num(x.profit)]:[positionReview.cell(x)]),'<div class="qt-actions">'+controls(x)+'</div>'
   ]);
   return bar+(rows.length?table([scope,"报送状态","负责人","截止日",kind,...(org?["净利润"]:["直投持仓"]),"操作"],rows):note("当前筛选无匹配记录。"))+
    note("持仓取季末有效关系，任务状态随办理进度更新。已齐备包括审核入账和已有的有效档案。"+(org?"同一企业按信用代码归并，档案冲突时不汇总。":"各层净资产单列，不与上层基金相加。"));
@@ -153,7 +190,7 @@ const quarterTrack=(()=>{
  }
  function view(root){
   const m=model(root,detailMode);
-  const summary=metrics([
+  const summary=sub===tabs[1]&&m.funds.length?fundProgress(m):metrics([
    ["企业报表",m.ready.length+" / "+m.firms.length,"已齐备 · 按企业去重"],
    ["下级估值",m.funds.filter(x=>x.ready).length+" / "+m.funds.length,"已齐备 · 含间接持有"],
    ["累计营收",num(m.sales),"净利润 "+num(m.profit)+" 万元"],
@@ -170,7 +207,7 @@ const quarterTrack=(()=>{
  function plan(rows,m){
   if(!writable()||!rows.length)throw Error("未找到可下发主体，请重新核对本期档案");
   const due=new Date(Date.parse(day())+7*86400000).toISOString().slice(0,10);
-  modal("下发季度任务 · "+m.q,'<div id="qt-plan">'+note("从本季尚无底稿和有效任务的主体中选择，提交后进入投后报送任务。演示环境不发送外部通知。")+
+  modal("下发季度任务 · "+m.q,'<div id="qt-plan">'+note("从本季尚无底稿和有效任务的主体中选择，提交后进入投后报送任务。系统不会自动向外部发送通知。")+
    '<label>填报截止日 <input type="date" required id="qt-due" min="'+day()+'" value="'+due+'"></label>'+
    rows.map(x=>'<label><input type="checkbox" name="target" value="'+esc(x.p.id)+'" checked> '+esc(M.name(x.p))+'</label>').join("")+
    action("确认下发","send",m.q,"primary")+'</div>');
@@ -184,15 +221,16 @@ const quarterTrack=(()=>{
   modal("底稿核对 · "+q,source(x)+trace(x)+data+(x.t?taskBtn("查看报送历史","view",x.t.id):""));
  }
  document.addEventListener("change",e=>{
-  if(e.target.id==="qt-period")navigate(page,rid,nav,sub,e.target.value);
+  if(e.target.id==="qt-period")navigate(page,rid,nav,sub,selection(e.target.value,"",sub===tabs[1]&&detailMode.endsWith("~直接")));
  });
  document.addEventListener("click",async e=>{
   const b=e.target.closest('[data-a^="qt-"]');
   if(!b||b.disabled||group!==nav||!fund()||scopedReader())return;
-  const k=b.dataset.a.slice(3),id=b.dataset.v,m=model(record(),detailMode),rows=sub===tabs[1]?m.funds:m.firms;
+  const k=b.dataset.a.slice(3),id=b.dataset.v,m=model(record(),detailMode),rows=sub===tabs[1]?sliceFunds(m):m.firms;
   b.disabled=true;
   try{
-   if(k==="filter")return navigate(page,rid,nav,sub,m.q+(id==="全部"?"":"~"+id));
+   if(k==="level")return navigate(page,rid,nav,sub,selection(m.q,"",id==="direct"));
+   if(k==="filter")return navigate(page,rid,nav,sub,selection(m.q,id,sub===tabs[1]&&m.direct));
    if(k==="source")return evidence(rows.find(x=>x.p.id===id),m.q);
    if(k==="plan")return plan(rows.filter(x=>x.status==="未下发"&&(!id||x.p.id===id)),m);
    if(k==="send"){

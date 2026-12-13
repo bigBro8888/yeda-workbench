@@ -45,3 +45,17 @@
 .qt-roll{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:12px}
 .qt-roll>div:first-child,.qt-roll details{grid-column:1/-1}
 }
+.qt-scope{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:18px 0 12px}
+.qt-scope>div{display:inline-flex;padding:3px;border-radius:8px;background:#eef2f8}
+.qt-scope button{background:transparent;color:#465f7c;padding:6px 14px;border:0;border-radius:6px;font-size:13px}
+.qt-scope button[aria-pressed=true]{background:#fff;color:#155ac6;box-shadow:0 1px 4px #29466c20;font-weight:600}
+.qt-scope span{color:#5a718b;font-size:12px}
+.qt .qt-actions{display:flex;flex-wrap:wrap;max-width:176px;min-width:104px}
+.qt td>small{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.qt td>small.qt-late{color:#ac491d}
+@media(max-width:740px){
+ .qt-scope{margin-top:10px;gap:5px}
+ .qt .qt-actions{justify-content:flex-end;max-width:100%}
+ .qt td:has(>small){flex-wrap:wrap}
+ .qt td>small{max-width:100%;text-align:right;grid-column:2}
+}

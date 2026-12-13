@@ -357,7 +357,7 @@ function listPage(){if(proj()&&group==="阶段回放"&&!scopedReader())return de
 function kv(r,keys){return '<div class="detailgrid">'+keys.map(k=>'<div><small>'+esc(k)+'</small>'+esc(first(r[k]))+'</div>').join("")+'</div>'}
 function currentGroups(){
  const postStages=flowOrder().filter(s=>db.settings?.customStages?.直投项目管理?.some(t=>t.phase==="在管投后"&&t.name===s));
- if(!proj())return {...detailGroups,...(!scopedReader()?{退出管理:[...detailGroups.退出管理,"清算核对"]}:{}),...(typeof quarterTrack!=="undefined"&&!scopedReader()&&showingDemo?{"季度跟踪":quarterTrack.tabs}:{}),投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
+ if(!proj())return {...detailGroups,...(!scopedReader()?{退出管理:[...detailGroups.退出管理,"清算核对"]}:{}),...(typeof quarterTrack!=="undefined"&&!scopedReader()?{"季度跟踪":quarterTrack.tabs}:{}),投资流程:flowOrder(page),基金投资情况:scopedReader()?detailGroups.基金投资情况:[...detailGroups.基金投资情况,"权益变更"]};
  const space=scopedReader()?{}:{"项目协同":[]};
  return projectDetailMode()==="post"?{"企业概况":[],...space,...projectPostGroups,...(postStages.length?{投资流程:postStages}:{})}:{"项目概况":[],...space,"投资流程":flowOrder(),"文档资料":["文档资料"]}}
 function detailPage(r){const tree=currentGroups();if(!Object.hasOwn(tree,group))group=Object.keys(tree)[0];if(!tree[group].includes(sub))sub=tree[group][0]||"";

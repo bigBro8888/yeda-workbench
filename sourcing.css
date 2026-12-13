@@ -27,3 +27,24 @@
 .src-form li{padding:6px 0}
 .src-form summary{color:#245ca6;cursor:pointer}
 @media(max-width:760px){.src-tabs{gap:10px}.src-tabs button{font-size:13px}.src-name{max-width:100%}.src-parent select{max-width:62vw}.src-head p{line-height:1.6}.src-filters button{font-size:12px;padding:6px}}
+
+.opp-as,.opp-back,.opp-doc{margin-bottom:14px;color:#506682;font-size:13px}
+.opp-as select,#opp-confirm select{border:1px solid #ccd8e6;border-radius:5px;background:white;font:inherit;padding:7px;max-width:200px}
+#opp-room h3{font-size:16px;margin:0 0 14px;color:#183453}
+#opp-room .panel{margin-bottom:14px;overflow-wrap:anywhere}
+.opp-kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px}
+.opp-kv strong,.opp-field{display:block;color:#173b6a;margin-top:6px;font-size:14px;white-space:normal;overflow-wrap:anywhere}
+#opp-room details{white-space:normal;max-width:240px;color:#536c8b;font-size:12px}
+#opp-room summary{cursor:pointer;color:#2361ba;margin-top:5px}
+#opp-confirm label{display:grid;gap:8px;margin:15px 0}
+#opp-confirm textarea{width:100%;padding:10px;border:1px solid #cedaea;border-radius:6px;font:inherit}
+.opp-doc button.link{white-space:normal;overflow-wrap:anywhere;text-align:left;padding:0}
+@media(max-width:480px){.src-tabs{gap:5px;justify-content:space-between}.src-tabs button{padding-inline:0;font-size:12px}#opp-confirm select{max-width:55vw}}
+
+.dd-unresolved{padding:14px 16px;border-left:3px solid #b87928;background:#fff9ed;margin:14px 0}
+.dd-unresolved h3{margin:0 0 10px;color:#744818}
+.dd-trail{margin:10px 0;overflow-wrap:anywhere}
+.dd-trail summary{cursor:pointer;font-weight:600;color:#234674}
+.dd-trail>div{border-left:1px solid #c8d3e1;margin:12px 0 0 6px;padding-left:14px;line-height:1.65}
+.dd-trail p{margin:5px 0}
+.opp-alert{background:#fff7e9;color:#8d5314;padding:10px 14px;border-left:3px solid #be852a}

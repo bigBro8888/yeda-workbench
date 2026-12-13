@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -253,6 +253,16 @@ const demoData=(()=>{
     check("ddSubmit",{id:task,level:j===1&&i%3===0?"需关注":"未见异常",finding:j?"收入与开票记录相符，建议持续跟踪回款账期。":"已核对主要客户合同、交货清单及验收单。",basis:r.企业简称+(j?"财务报表与银行收款清单":"销售合同及客户访谈记录")},"2026-11-21",task+"-submit");
     if(j===0||stage>=4)check("ddApprove",{id:task,comment:"已核对抽样凭证，纳入后续跟踪清单。"},"2026-11-22",task+"-review");
    }
+   if(i===0){
+    const file="demo-doc-"+id+"-law",task=dd+"-law-0";
+    n.文档资料.push({id:file,文件名称:r.企业简称+"-技术许可合同（演示）.txt",类别:"协议文本",附件类型:"TXT",上传人:actor,上传时间:"2026-11-21",
+     original:source+"\n技术许可合同（演示）　编号 LIC-2026-031\n被许可方："+r.企业全称+"\n第三条　许可限于境内生产使用，有效期三年。未经许可方书面同意不得转授权。\n第八条　控制权变更前应取得许可方书面同意。\n第十二条　本合同经双方盖章生效。"});
+    check("ddCreate",{project:id,tasks:[{area:"法律",title:"核实技术许可与控制权变更条款",owner:actor,due:"2026-12-19"}]},"2026-11-21",dd+"-law");
+    const initial={id:task,file,level:"需关注",basis:"技术许可合同第八条",finding:"控制权变更须事先取得许可方同意。"};
+    check("ddSubmit",initial,"2026-11-22",task+"-v1");
+    check("ddReturn",{id:task,comment:"请核实本轮增资是否触发同意权，补充书面依据。"},"2026-11-23",task+"-return");
+    check("ddSubmit",{...initial,reply:"已核对增资前后股权表，实际控制人不变，正在征询许可方书面确认。",finding:"建议将许可方书面确认为交割前置条件。"},"2026-11-25",task+"-v2");
+   }
    // Screening and post-investment reviews do not amount to investment approval.
    const subject=early||stage===3?"前期调研安排":closed?"退出复盘":stage>=5?"经营跟踪方案":"投资方案";
    check("convene",{project:id,subject:r.企业简称+subject+"审议",memo:"结合"+r.主营业务+"的订单交付、经营现金流和客户集中度核定跟进安排。",place:"第一会议室",date:"2026-12-02",members:[actor],threshold:1,values:[86-i%7,88,90-i%9,81+i%4,82],disposition:"未决事项须在出资前复核。",conditions:[{kind:"其他事项",title:early||stage===3?"完成主要客户访谈纪要":closed?"归档回款凭证及退出总结":"补充核心客户回款跟踪表",owner:actor,due:"2026-12-28"}]},"2026-11-23",ic);
@@ -444,7 +454,7 @@ const demoData=(()=>{
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
-  if(mode==="indicators")collectionExamples(d);
+  if(mode==="indicators"||mode==="screening")collectionExamples(d);
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
   return d;
  }
@@ -554,7 +564,8 @@ const demoData=(()=>{
   for(const [owner,n] of Object.entries(db.notes)){
    const doc=n.文档资料?.find(x=>x.id===id);
    if(!doc)continue;
-   if(doc.section){
+   if(doc.original)return new File([doc.original],doc.文件名称,{type:"text/plain"});
+    if(doc.section){
     const r=[...db.自管基金,...db.参股基金,...db.直投项目管理].find(x=>x.id===owner);
     const rows=n[doc.section]||[r];
     const lines=rows.flatMap(row=>["",...Object.entries(row).filter(([k,v])=>

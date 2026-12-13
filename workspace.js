@@ -347,8 +347,9 @@ function actions(r){
  if(!readonly()||page==="项目跟进管理")return btn("编辑","edit",r.id,"link")+btn("删除","remove",r.id,"link");
  return "";
 }
-function listPage(){if(page==="资源池"&&!scopedReader()&&["项目互推","子基金遴选","外部征集"].includes(group))return sourcingDesk.screen();
- const rs=visibleRows();number=Math.max(1,Math.min(number,Math.ceil(rs.length/size)));const sliced=rs.slice((number-1)*size,number*size);const cols=(fields[page]||"名称").split(" "),edit=!readonly()||["项目跟进管理","股票变动"].includes(page);
+function listPage(){if(page==="资源池"&&group==="投资机会"&&opportunityDesk.allowed())return opportunityDesk.screen();
+ if(page==="资源池"&&!scopedReader()&&["项目互推","子基金遴选","外部征集"].includes(group))return sourcingDesk.screen();
+ const rs=visibleRows();number=Math.max(1,Math.min(number,Math.ceil(rs.length/size)));const sliced=rs.slice((number-1)*size,number*size);const cols=(fields[page]||"名称").split(" ");if(page==="资源池"&&rs.some(r=>r.投资轮次)&&!cols.includes("投资轮次"))cols.splice(2,0,"投资轮次");const edit=!readonly()||["项目跟进管理","股票变动"].includes(page);
  const content=proj()&&projectView==="阶段看板"?cloud.board(rs):((proj()&&projectView==="列表视图")||(fund()&&fundView==="列表视图"))?recordGrid.view(rs):fund()||proj()?'<div class="bar"><span>全部结果</span><span>共 <b>'+rs.length+'</b> 个'+(fund()?"基金":"项目")+'</span></div>'+sliced.map(card).join("")+(!rs.length?'<div class="empty">暂无数据</div>':""):table(["序号",...cols,...(edit?["操作"]:[])],sliced.map((r,i)=>[String((number-1)*size+i+1),...cols.map((k,j)=>j===0?page==="管理费缴费通知"?btn(first(r[k]),"fee-open",JSON.stringify([r.fundId,r.id]),"link"):btn(first(r[k]),"viewRow",r.id,"link"):esc(first(r[k]))),...(edit?[actions(r)]:[])]));
  const intro=fund()||proj()?'<div class="cy-intro list-intro"><h1>'+esc(pageLabel(page))+'</h1>'+cloud.views()+(fund()?(page==="自管基金"&&!scopedReader()?sourcingDesk.link():"")+btn("基金对比","ir-compare")+btn("新增基金","new","","primary"):"")+'</div>':"";
  return (page==="资源池"&&!scopedReader()?sourcingDesk.tabs():"")+intro+(page==="管理费缴费通知"?feeDesk.summary(rs):"")+(fund()||proj()?cloud.summary(rs):"")+(proj()?panel(tabButtons(["全部项目","项目投后管理"],post?"项目投后管理":"全部项目","projectTab")+btn("财报收集进度","cyReports"),"cy-switch"):"")+toolbar()+panel((proj()?tabButtons(["阶段看板","卡片视图","列表视图"],projectView,"viewMode"):fund()?tabButtons(["卡片视图","列表视图"],fundView,"viewMode"):"")+content+(proj()&&projectView==="阶段看板"?"":pager(rs.length)))}
@@ -412,6 +413,7 @@ document.addEventListener("keydown",e=>{
 function render(){menu();const content=page==="经营管理"?ops.screen():page==="募资管理"?raiseDesk.screen():investor.pages.includes(page)?investor.screen(false,workspaceNav.source()):page==="投后管理"?cloud.aftercare():page==="财报总览"?statementAnalysis():page==="首页"?(typeof scopedReader==="function"&&scopedReader()?readerAdmin.home():dashboard()):page==="驾驶舱"?commandCenter.screen():page==="支付现金流"||groups.at(-1).slice(2).includes(page)?externalPage():["基础管理设置","业务流程设置"].includes(page)?settings():record()&&(fund()||proj())?detailPage(record()) :["文件分类配置","标签管理","行业图谱"].includes(page)?categories():page==="管理平台"?platformCards():reportSource[page]?ledgerPage():listPage();
  $("#view").dataset.page=page;
  $("#view").innerHTML=content;
+ if(page==="资源池"&&group==="投资机会")opportunityDesk.load();
  if(page==="驾驶舱"&&typeof strategyDesk!=="undefined")strategyDesk.calculate();
  prepareReport();
  teamControls();
@@ -451,7 +453,7 @@ function editor(mode,r={}){
  let initial={...r};
  if(!r.id&&mode==="note"&&sub==="重大风险事项")initial.发生日期=day();
  if(mode==="follow")initial={企业全称:r.企业全称,事项名称:"",跟进日期:day(),记录人员:actor(),数据来源:"投前"};
- if(mode==="admit")initial={项目名称:r.企业简称+"投资项目",项目经理:r.项目经理};
+ if(mode==="admit")initial={项目名称:r.企业简称+(r.投资轮次||"")+"投资项目",项目经理:r.项目经理};
  if(!team&&mode==="note"&&workflowSection()&&db.settings[(proj()?"直投项目":page)+"开启审批流程"]==="否"&&!r.id&&!db.settings.approvalRoutes?.some(x=>x.enabled&&x.module===page&&x.section===sub))initial.状态=db.settings[(proj()?"直投项目":page)+"不开启流程时默认提交状态"]||"草稿";
  if(mode==="new")initial={基金注册状态:"已注册",基金状态:fundStages[0],所属部门:"股权投资部",所属小组:"基金组",基金经理:actor(),录入人:actor(),录入时间:day(),填写时间:day(),填写人:actor()};
  formState={mode,id:r.id||"",keys};const must=mode==="note"?(sub==="重大风险事项"?["风险级别","风险内容","发生日期"]:[keys[0]]):mode==="stock"||mode==="editChange"?["发生日期","操作类型",stockDelta]:fund()?["基金名称","基金简称","基金状态","基金类型","基金经理"]:["资源池","企业库"].includes(page)&&["new","edit"].includes(mode)?["企业全称","企业简称"]:[keys[0]];
@@ -467,6 +469,7 @@ function saveForm(v){
  if(mode==="remove"&&page==="股票列表"&&db.股票变动.some(change=>owningStock(change)?.id===id))throw Error("请先处理该持仓的变动记录");
  if(mode==="terminate"){r.终止前状态=r.项目状态;r.项目状态="已终止";r.终止原因=v.终止原因;logs(id,"终止项目："+v.终止原因);return}
  if(mode==="remove"){
+  if(proj()&&committee.items(db,id).length)throw Error("项目已有尽调底稿，不可删除");
   if((fund()||proj())&&Object.entries(db.notes).some(([owner,notes])=>["已投子基金信息","已投项目信息"].some(k=>
    notes[k]?.some(n=>n.权益变更?.length&&(owner===id||n.关联档案===id)))))throw Error("档案已关联权益变更，请保留历史并登记失效日期");
   if(page==="直投项目管理"&&clauseBook.all(db,id).length)throw Error("已有投资条款的项目不可删除");if(page==="直投项目管理"&&db.settings.committees?.some(m=>m.project===id))throw Error("已有投委会记录的项目不可删除");if(page==="直投项目管理"&&committee.items(db,id).length)throw Error("已有尽调任务的项目不可删除");if((db.settings.fundraising||[]).some(x=>page==="自管基金"&&x.fund===id||page==="投资人库"&&x.investor===id))throw Error("存在募资记录，不可删除");if(page==="项目跟进管理")for(const owner of Object.values(db.notes)){if(owner.项目跟进)owner.项目跟进=owner.项目跟进.filter(n=>n.id!==id)}db[page]=rs.filter(z=>z.id!==id);return}
@@ -475,7 +478,7 @@ function saveForm(v){
  if(mode==="admit"){if(r.是否已入库==="是")throw Error("该企业已入库");r.是否已入库="是";if(!db.企业库.some(e=>e.企业全称===r.企业全称))db.企业库.unshift({...r,id:uid()});db.直投项目管理.unshift({...r,...v,id:uid(),项目状态:"储备项目"});logs(id,"完成本地入库登记");return}
  if(mode==="follow"){const entry={...v,id:uid()},matches=db.直投项目管理.filter(p=>p.企业全称===entry.企业全称);if(matches.length===1){entry.projectId=matches[0].id;const notes=db.notes[entry.projectId]??={};(notes.项目跟进??=[]).unshift({...entry})}db.项目跟进管理.unshift(entry);return}
  if(mode==="stock"||mode==="editChange"){updateStockChange(mode==="stock"?r:owningStock(r),mode==="editChange"?r:null,v);return}
- if(mode==="removeNote"){if(db.notes[rid]?.[sub]?.find(n=>n.id===id)?.权益变更?.length)throw Error("已有权益变更，请登记失效日期保留历史");if(sub==="协议签订"&&clauseBook.all(db,rid).some(t=>t.contract===id))throw Error("已关联投资条款，不能删除");const notes=db.notes[rid];if(notes[sub].find(x=>x.id===id)?.募资来源)throw Error("已签署认缴记录不可删除");notes[sub]=notes[sub].filter(n=>n.id!==id);if(sub==="项目跟进")db.项目跟进管理=db.项目跟进管理.filter(n=>n.id!==id);logs(rid,"删除"+sub);return}
+ if(mode==="removeNote"){if(sub==="文档资料"&&committee.items(db,rid).some(t=>t.history.some(h=>h.file===id)))throw Error("原件已关联尽调，请保留原件并上传新版本");if(db.notes[rid]?.[sub]?.find(n=>n.id===id)?.权益变更?.length)throw Error("已有权益变更，请登记失效日期保留历史");if(sub==="协议签订"&&clauseBook.all(db,rid).some(t=>t.contract===id))throw Error("已关联投资条款，不能删除");const notes=db.notes[rid];if(notes[sub].find(x=>x.id===id)?.募资来源)throw Error("已签署认缴记录不可删除");notes[sub]=notes[sub].filter(n=>n.id!==id);if(sub==="项目跟进")db.项目跟进管理=db.项目跟进管理.filter(n=>n.id!==id);logs(rid,"删除"+sub);return}
  if(mode==="note"){
   if(sub==="基金管理费"){
    const existing=db.notes[rid]?.基金管理费||[],q=quarterly.index(v.缴付期间);

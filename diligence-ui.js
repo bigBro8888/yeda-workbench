@@ -16,9 +16,22 @@ const diligenceDesk=(()=>{
    (rows.length?table(["专项","核查事项","负责人","截止日","状态","结论","操作"],rows.map((t,i)=>[t.area,act(t.title,"detail",t.id),esc(t.owner),due(t),t.status,brief[i].level||"—",actions(t)])):'<p>可从业务、财务、法律、技术、团队、合规六项清单中选择任务，按专项分配给负责人。</p>'));
  }
  const jumpDecision=id=>btn("查看投委会","cloudGo",JSON.stringify(["直投项目管理",id,"投资流程","项目决策","pre"]),"link");
+ function objections(items){
+  const pending=items.filter(x=>x.pending);
+  const prior=items.filter(x=>x.trail?.length&&!x.pending);
+  function evidence(t,expanded){
+   const doc=db.notes[t.project]?.文档资料||[];
+   return '<details class="dd-trail" '+(expanded?"open":"")+'><summary>'+esc(t.area+" · "+t.title+" · "+t.status)+'</summary>'+t.trail.map(h=>{
+    const action=h.action==="ddReturn"?"提出异议":h.action==="ddApprove"?"复核通过":h.reply?"经办人回复":"核查提交";
+    const original=h.file?(doc.some(f=>f.id===h.file&&f.文件名称===h.fileName)?btn("下载原件 · "+h.fileName,"download",h.file,"link"):"原件不可用 · "+esc(h.fileName)):"";
+    return '<div><b>'+esc(action)+'</b>　'+esc(h.actor+" · "+h.date)+'<p>'+esc([h.comment,h.reply,h.finding!==h.reply?h.finding:"",h.basis].filter(Boolean).join(" · "))+'</p>'+original+'</div>'
+   }).join("")+'</details>'
+  }
+  return (pending.length?'<div class="dd-unresolved"><h3>未决异议 · '+pending.length+'</h3>'+pending.map(x=>evidence(x,true)).join("")+'</div>':"")+(prior.length?'<h3>核查底稿与原件</h3>'+prior.map(x=>evidence(x,false)).join(""):"")
+ }
  function snapshot(items,disposition=""){
   if(!items?.length)return "";
-  return '<h3>尽调核查 · '+items.length+' 项</h3>'+table(["专项","核查事项","负责人","进度","结论","依据与材料","复核意见"],items.map(t=>[t.area,esc(t.title),esc(t.owner),esc(t.status),esc([t.level,t.finding].filter(Boolean).join(" · ")||"—"),esc([t.basis,t.file].filter(Boolean).join(" · ")||"—"),esc(t.review||"—")]))+(disposition?'<p>上会处理方案 · '+esc(disposition)+'</p>':"");
+  return objections(items)+'<h3>尽调核查 · '+items.length+' 项</h3>'+table(["专项","核查事项","负责人","进度","结论","依据与材料","复核意见"],items.map(t=>[t.area,esc(t.title),esc(t.owner),esc(t.status),esc([t.level,t.finding].filter(Boolean).join(" · ")||"—"),esc([t.basis,t.file].filter(Boolean).join(" · ")||"—"),esc(t.review||"—")]))+(disposition?'<p>上会处理方案 · '+esc(disposition)+'</p>':"");
  }
  function agenda(project){
   const items=committee.brief(db,project);
@@ -39,10 +52,10 @@ const diligenceDesk=(()=>{
  }
  function view(t,op){
   const docs=db.notes[t.project]?.文档资料||[];
-  const history=t.history.map(h=>'<section class="desk-note"><b>'+esc([h.date,h.actor,({ddCreate:"分配",ddSubmit:"提交",ddAssign:"调整分工",ddReturn:"退回",ddApprove:"复核通过"})[h.action]].join(" · "))+'</b><p>'+esc([h.owner,h.due,h.level,h.finding,h.comment].filter(Boolean).join(" · "))+'</p>'+
+  const history=t.history.map(h=>'<section class="desk-note"><b>'+esc([h.date,h.actor,({ddCreate:"分配",ddSubmit:"提交",ddAssign:"调整分工",ddReturn:"退回",ddApprove:"复核通过"})[h.action]].join(" · "))+'</b><p>'+esc([h.owner,h.due,h.level,h.finding,h.comment,h.reply].filter(Boolean).join(" · "))+'</p>'+
    (h.basis?'<p>依据 · '+esc(h.basis)+'</p>':"")+(h.file?(docs.some(x=>x.id===h.file&&x.文件名称===h.fileName)?btn("下载 · "+h.fileName,"download",h.file,"link"):'<p>材料已变化 · '+esc(h.fileName)+'</p>'):"")+'</section>').join("");
   let footer=actions(t);
-  if(op==="submit")footer='<label>核查结果<select name="level"><option value="">请选择</option><option>未见异常</option><option>需关注</option><option>高风险</option></select></label><label>关联本项目材料<select name="file"><option value="">不关联文件</option>'+docs.filter(x=>x.文件名称).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.文件名称)+'</option>').join("")+'</select></label><label>核查依据<textarea name="basis" required maxlength="1000"></textarea></label><label>核查结论<textarea name="finding" required maxlength="1000"></textarea></label>'+act("提交复核","send",t.id,"primary");
+  if(op==="submit")footer=(t.status==="已退回"?'<label>回复异议<textarea name="reply" required maxlength="1000"></textarea></label>':"")+'<label>核查结果<select name="level"><option value="">请选择</option><option>未见异常</option><option>需关注</option><option>高风险</option></select></label><label>关联本项目材料<select name="file"><option value="">不关联文件</option>'+docs.filter(x=>x.文件名称).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.文件名称)+'</option>').join("")+'</select></label><label>核查依据<textarea name="basis" required maxlength="1000"></textarea></label><label>核查结论<textarea name="finding" required maxlength="1000"></textarea></label>'+act("提交复核","send",t.id,"primary");
   if(op==="review")footer=comment+act("退回补充","return",t.id)+"　"+act("复核通过","approve",t.id,"primary");
   modal(t.area+"尽调 · "+t.title,history+'<div class="dd-fields">'+footer+'</div>');
  }

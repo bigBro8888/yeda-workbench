@@ -4,7 +4,7 @@ const sourcingDesk=(()=>{
  const action=(name,cmd,id="",style="link")=>btn(name,"src-"+cmd,id,style);
  const route=(name,g="",s="",mode="",style="link")=>action(name,"go",JSON.stringify([g,s,mode]),style);
  function tabs(){
-  return '<div role="navigation" class="src-tabs" aria-label="资源池业务">'+["",project,fund,outside].map(g=>route(g||"项目储备",g,"","",group===g?"selected":"")).join("")+'</div>'
+  return '<div role="navigation" class="src-tabs" aria-label="资源池业务">'+["",...(opportunityDesk.allowed()?["投资机会"]:[]),project,fund,outside].map(g=>route(g||"项目储备",g,"","",group===g?"selected":"")).join("")+'</div>'
  }
  function link(r){
   if(!r)return route(fund,fund,"","","");

@@ -28,7 +28,9 @@ const committee=(()=>{
  function brief(db,project){
   return items(db,project).map(t=>{
    const s=t.history.filter(h=>h.action==="ddSubmit").at(-1);
-   return {area:t.area,title:t.title,owner:t.owner,due:t.due,status:t.status,level:s?.level||"",finding:s?.finding||"",basis:s?.basis||"",file:s?.fileName||"",review:t.history.slice(t.history.lastIndexOf(s)+1).find(h=>["ddApprove","ddReturn"].includes(h.action))?.comment||""};
+   const trail=t.history.filter(h=>["ddSubmit","ddReturn","ddApprove"].includes(h.action)).map(h=>({...h}));
+   const pending=t.status!=="已复核"&&trail.some(h=>h.action==="ddReturn");
+   return {trail,pending,project:t.project,area:t.area,title:t.title,owner:t.owner,due:t.due,status:t.status,level:s?.level||"",finding:s?.finding||"",basis:s?.basis||"",file:s?.fileName||"",review:t.history.slice(t.history.lastIndexOf(s)+1).find(h=>["ddApprove","ddReturn"].includes(h.action))?.comment||""};
   });
  }
  const attention=t=>t.status!=="已复核"||t.level==="高风险";
@@ -71,6 +73,7 @@ const committee=(()=>{
     check(["未见异常","需关注","高风险"].includes(b.level),"请标注核查结果");
     event.level=b.level;
     event.finding=clean(b.finding,"请填写核查结论");
+    if(t.status==="已退回")event.reply=clean(b.reply??b.finding,"请回复退回意见");
     event.basis=clean(b.basis,"请填写核查依据");
     if(b.file){
      const docs=(db.notes[project]?.文档资料||[]).filter(r=>r.id===b.file&&r.文件名称);

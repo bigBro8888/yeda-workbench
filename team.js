@@ -42,6 +42,7 @@ if(team){
   try{
    const revision=team.revision,latest=await teamRequest("revision");
    if(scopedReader()&&(latest.scopeVersion!==team.scopeVersion||latest.revision!==revision)){location.reload();return}
+   if(idleHome()&&$(".wk-info")&&$(".wk-info").dataset.marker!==latest.weekly)await weeklyDesk.mount();
    if(latest.revision>revision && idleHome() && team.revision===revision){
     const snapshot=await teamRequest("state");
     if(idleHome() && team.revision===revision){

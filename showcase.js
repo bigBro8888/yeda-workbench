@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -570,6 +570,19 @@ const demoData=(()=>{
    governanceCore.apply(d,{action:"govTask",target:"P6",meeting:d.notes.P6.公司三会[1].id,basis:"董事会决议 2026 年第 8 号",resolution:"控制年度设备支出，按月复核执行进度。",text:"提交四季度预算执行情况及差异说明",owner:u.name,due:"2026-12-25"},u,"2026-11-30","gov-budget");
   }
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
+  if(mode==="weekly"){
+   const closed=d.notes.P5.重大风险事项[0].remedy;
+   closed.events.push({date:"2026-12-02",action:"riskSubmit",actor:closed.owner,reason:"已补齐客户验收单和分期回款证明。"},
+    {date:"2026-12-04",action:"riskApprove",actor:"风控专员",reason:"验收凭证及首笔回款已核实。"});
+   closed.status="已销号";
+   const x={id:"weekly-risk-6",发生日期:"2026-12-02",创建日期:"2026-12-02",创建人:manager(6),风险内容:"设备供应商调整交期，需核实新产线验收进度。",风险类型:"经营风险",风险级别:"中",状态:"审批通过"};
+   d.notes.P6.重大风险事项.unshift(x);
+   d.notes.daily.push({id:"weekly-approval-6",objectId:"P6",entryId:x.id,module:"直投项目管理",group:"投后管理",sub:"重大风险事项",person:x.创建人,name:"辰屿微电交期核查",type:"我的已办",stage:"审批通过",date:x.发生日期,reviewedAt:"2026-12-03",submitted:{风险内容:x.风险内容,风险级别:x.风险级别}});
+   for(const [i,title,next] of [[5,"核对客户验收及银行回款","按月核对剩余分期款"],[6,"访谈设备采购负责人","复核设备到货排期"],[7,"跟踪动力系统试验延期","取得更新后的交付计划"]]){
+    const rows=d.notes["P"+i].项目跟进;
+    rows.unshift({...rows[0],id:"weekly-follow-"+i,跟进日期:"2026-12-0"+(i-3),事项名称:title,下步计划:next});
+   }
+  }
   return d;
  }
  // Freeze supplementary fields at the reporting cut, using the same source sheets

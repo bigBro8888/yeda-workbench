@@ -69,6 +69,7 @@ const cloud = (() => {
    mode.add(new Option("子基金季报演示","filing"));
    mode.add(new Option("返投认定演示","returns"));
    mode.add(new Option("上会材料演示","meeting"));
+   mode.add(new Option("经营周报演示","weekly"));
    mode.add(new Option("初筛演示","screening"));
    mode.add(new Option("投决演示","deals"));
    mode.add(new Option("治理演示","governance"));
@@ -154,7 +155,7 @@ const cloud = (() => {
   return '<div class="cy-intro"><div><h1>'+esc(actor())+'，你好</h1><span>'+new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})+' · '+(team?"团队工作区":"演示工作区")+'</span></div><div>'+personal.action("导出日历","calendar")+btn("投后管理","nav","投后管理")+btn("财报收集进度","cyReports")+btn("打开项目看板","cyBoard","","primary")+'</div></div>'+
   metrics([["基金认缴总额",fmt(total(allFunds(),"基金认缴规模")),"万元 · "+allFunds().length+" 支基金","nav","驾驶舱",1],
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
-   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+investmentReview.reminders()+mix()+personal.home()+committeeDesk.home();
+   ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+weeklyDesk.banner()+investmentReview.reminders()+mix()+personal.home()+committeeDesk.home();
  }
  const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
  function postData(){

@@ -1,0 +1,30 @@
+.wk-page,.wk-banner{color:#173350;font-size:14px}
+.wk-banner,.wk-top,.wk-actions,.wk-head,.wk-sheet header,.wk-row,.wk-meta,#wk-filters,.wk-head>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.wk-banner{padding:10px 18px;margin:0 0 16px;background:#f6faff;border:1px solid #d2e0f2;border-radius:9px}
+.wk-banner strong{border-left:3px solid #2363c8;padding-left:10px}
+.wk-banner .wk-info{flex:1;color:#526985;font-size:13px}
+.wk-page{max-width:1260px;margin:auto}
+.wk-top{padding:0 0 14px;color:#607792;font-size:13px}
+.wk-head,.wk-row,.wk-sheet header{justify-content:space-between}
+.wk-head h1,.wk-head h2,.wk-row h3{margin:0}
+.wk-head h1{font-size:23px}
+.wk-head h2{font-size:17px}
+.wk-head select{font-size:13px;min-width:215px;padding:7px 9px;border:1px solid #d1ddec;border-radius:6px;background:white;color:#314f72}
+.wk-sheet,.wk-list{padding:22px 26px;background:white;border-radius:10px;border:1px solid #dce5ee;margin-top:16px}
+.wk-sheet{border-top:3px solid #193f6f}
+.wk-sheet header,.wk-meta,.wk-row small,.wk-note{font-size:13px;color:#59718e;line-height:1.7}
+.wk-sheet h2{font:600 24px/1.4 Georgia,serif;margin:16px 0 4px}
+.wk-sheet p,.wk-row p{margin:5px 0 8px;line-height:1.7;color:#354c65}
+.wk-metrics{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px;padding:16px 0;background:#f5f8fc}
+.wk-metrics>div{flex:1 1 110px;display:grid;gap:6px;padding-left:22px;border-left:1px solid #d9e3ef;color:#526682;font-size:13px}
+.wk-metrics>div:first-child{border:0}
+.wk-metrics b{font-size:25px;color:#133863}
+.wk-page .wk-warn{color:#ae4224}
+#wk-filters{gap:6px;margin:12px 0}
+#wk-filters button{border:0;background:none;color:#506982;padding:7px 14px}
+#wk-filters button[aria-pressed=true]{background:#e8f1ff;color:#1456bc;font-weight:600}
+.wk-row{padding:18px 0;border-top:1px solid #e4eaf1}
+.wk-row>div{flex:1 1 240px;overflow-wrap:anywhere}
+.wk-page h3 button.link{padding:0;margin-top:5px;font-size:16px;font-weight:600;text-align:left;white-space:normal}
+.wk-meta b{font-weight:500}
+@media(max-width:700px){.wk-sheet,.wk-list{padding:15px}.wk-banner{gap:6px}.wk-banner .wk-info{order:3;flex-basis:100%}.wk-sheet h2{font-size:20px}.wk-banner strong{margin-right:auto}}

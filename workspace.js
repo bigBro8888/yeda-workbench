@@ -26,7 +26,7 @@ const workspaceNav=(()=>{
   ["投资报告","数据穿透","下级基金","募资管理"].includes(name)&&id==="sample";
  function sourceLabel(path){
   const [name,id,g]=path;
-  if(name==="首页")return "工作台";
+  if(name==="首页")return g==="经营周报"?"经营周报":"工作台";
   if(name==="投后管理")return section(path);
   if(name==="驾驶舱"&&g)return "驾驶舱 · "+g;
   if(name==="投资报告"&&g)return g;
@@ -412,9 +412,10 @@ document.addEventListener("keydown",e=>{
   $('header [data-a="collapse"]').focus();
  }else if($("#view.reading"))$("#read-mode")?.click();
 });
-function render(){menu();const content=page==="经营管理"?ops.screen():page==="募资管理"?raiseDesk.screen():investor.pages.includes(page)?investor.screen(false,workspaceNav.source()):page==="投后管理"?cloud.aftercare():page==="财报总览"?statementAnalysis():page==="首页"?(typeof scopedReader==="function"&&scopedReader()?readerAdmin.home():dashboard()):page==="驾驶舱"?commandCenter.screen():page==="支付现金流"||groups.at(-1).slice(2).includes(page)?externalPage():["基础管理设置","业务流程设置"].includes(page)?settings():record()&&(fund()||proj())?detailPage(record()) :["文件分类配置","标签管理","行业图谱"].includes(page)?categories():page==="管理平台"?platformCards():reportSource[page]?ledgerPage():listPage();
+function render(){menu();const content=page==="经营管理"?ops.screen():page==="募资管理"?raiseDesk.screen():investor.pages.includes(page)?investor.screen(false,workspaceNav.source()):page==="投后管理"?cloud.aftercare():page==="财报总览"?statementAnalysis():page==="首页"?(weeklyDesk.home()?weeklyDesk.shell():scopedReader()?weeklyDesk.banner()+readerAdmin.home():dashboard()):page==="驾驶舱"?commandCenter.screen():page==="支付现金流"||groups.at(-1).slice(2).includes(page)?externalPage():["基础管理设置","业务流程设置"].includes(page)?settings():record()&&(fund()||proj())?detailPage(record()) :["文件分类配置","标签管理","行业图谱"].includes(page)?categories():page==="管理平台"?platformCards():reportSource[page]?ledgerPage():listPage();
  $("#view").dataset.page=page;
  $("#view").innerHTML=content;
+ if(page==="首页")weeklyDesk.mount();
  if(page==="资源池"&&group==="投资机会")opportunityDesk.load();
  if(page==="驾驶舱"&&typeof strategyDesk!=="undefined")strategyDesk.calculate();
  prepareReport();

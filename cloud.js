@@ -65,6 +65,7 @@ const cloud = (() => {
    mode.add(new Option("演示数据","1"));
    mode.add(new Option("验收演示","review"));
    mode.add(new Option("组合演示","strategy"));
+   mode.add(new Option("报送演示","indicators"));
    if(demoData.mode==="restore"||localStorage.getItem("yeda.showcase.restore.v1"))mode.add(new Option("恢复演练","restore"));
    if(demoData.hasPrevious)mode.add(new Option("上版演示","previous"));
    mode.add(new Option("本地档案","0"));

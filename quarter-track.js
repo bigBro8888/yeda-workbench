@@ -105,7 +105,7 @@ const quarterTrack=(()=>{
   if(!org&&!data.length)return ownFiling(m);
   if(!data.length)return note("截至 "+m.cut+"，该基金未登记有效的"+scope+"持仓。请核实关联档案及生效日期。");
   const rows=list.map(x=>[
-   '<div class="qt-name">'+source(x)+trace(x)+'</div>',badgeFor(x),
+   '<div class="qt-name">'+source(x)+(org?indicatorDesk.link(x.p.id,m.q):"")+trace(x)+'</div>',badgeFor(x),
    esc(x.t?.manager||x.p.项目经理||x.p.基金经理||"待指定"),
    esc(x.t?.due||"无任务"),
    num(x.amount),...(org?[num(x.profit)]:[]),controls(x)
@@ -141,7 +141,7 @@ const quarterTrack=(()=>{
   const name=M.name(m.root);
   const body=quarterly.cover("基金季度跟踪简报",{基金名称:name},m.q,showingDemo,"内部复核稿")+
    '<h2>报送覆盖与经营表现</h2><p>截至 '+m.cut+'，穿透至 '+m.firms.length+' 家企业、'+m.funds.length+' 支下级基金。编制时可核对 '+m.ready.length+' 家企业，合计本年累计营收 '+num(m.sales)+' 万元、净利润 '+num(m.profit)+' 万元。按企业全额统计，不按持股比例折算，不代表基金收益。</p>'+
-   gaps(m)+(m.issues.length?'<p>持仓复核　'+m.issues.map(esc).join("、")+'</p>':"")+
+   gaps(m)+indicatorDesk.appendix(m)+(m.issues.length?'<p>持仓复核　'+m.issues.map(esc).join("、")+'</p>':"")+
    [["底层企业经营数据",m.firms,true],["下级基金净资产",m.funds,false]].map(([k,rows,org])=>'<h2>'+k+'</h2>'+(rows.length?table(["主体","路径数","状态",org?"累计营收":"期末净资产",...(org?["净利润"]:[]),"依据"],rows.map(x=>[esc(M.name(x.p)),x.paths.length,esc(x.status),num(x.amount),...(org?[num(x.profit)]:[]),esc(x.issue||x.t?.id||x.r?.id||"待补")])):"<p>当季无有效持仓。</p>")).join("")+
    '<h2>风险与后续安排</h2><p>季末未销号 '+m.historical.length+' 项，编制日未销号 '+m.live.length+' 项。尚需跟进 '+[...m.firms,...m.funds].filter(x=>!x.ready).length+' 个报送主体。各层基金净资产不加总，未审核或有冲突的底稿不计入经营合计。</p>'+
    (m.live.length?table(["企业","事项","责任人","当前进度"],m.live.map(x=>[esc(x.name),esc(x.text),esc(x.owner||"待分派"),esc(x.status)])):"");

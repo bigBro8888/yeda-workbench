@@ -5,15 +5,16 @@ const intakeDesk=(()=>{
  const late=t=>["待填报","已退回"].includes(t.status)&&t.due<day();
  const jump=(text,filter)=>btn(text,"cloudGo",JSON.stringify(["投后管理","","报送任务",filter]),sub===filter?"active":"");
  function screen(){
+  if(sub==="经营指标")return indicatorDesk.screen();
   const all=tasks(),shown=all.filter(t=>!sub||(sub==="逾期"?late(t):t.status===sub));
   const tabs=["","待填报","逾期","待审核","已退回","整改中","已完成","已取消"].map(s=>jump((s||"全部")+" "+all.filter(t=>!s||(s==="逾期"?late(t):t.status===s)).length,s)).join("");
   const rows=shown.map(t=>{
    const editable=["待填报","已退回"].includes(t.status);
    const actions=button("详情","view",t.id)+(editable?button("填报","form",t.id)+button("催办","reminder",t.id)+(team?button("填报链接","link",t.id):""):t.status==="待审核"?button("审核","review",t.id):t.status==="整改中"?button(t.remedy?.status||"待分派","resolve",t.id):"");
-   return [esc(t.period),esc(t.kind),esc(t.name),esc(t.manager),esc(t.due),'<span class="rv-tag '+(late(t)?"pending":"")+'">'+esc(t.status)+(late(t)?" · 逾期":"")+'</span>',esc(t.reminded||"—"),esc(intakeCore.alertFor(t,day())||"—"),actions];
+   return [esc(t.period),esc(t.kind)+(indicatorDesk.version(t)?"<br><small>"+esc(indicatorDesk.version(t))+"</small>":""),esc(t.name),esc(t.manager),esc(t.due),'<span class="rv-tag '+(late(t)?"pending":"")+'">'+esc(t.status)+(late(t)?" · 逾期":"")+'</span>',esc(t.reminded||"—"),esc(intakeCore.alertFor(t,day())||"—"),actions];
   });
   const done=all.filter(t=>["整改中","已完成"].includes(t.status)).length;
-  return '<div class="cy-intro"><div><h2>季度报送</h2><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?btn("批量识别财报","ed-batch")+button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
+  return '<div class="cy-intro"><div><h2>季度报送</h2><span>'+(team?"团队工作区 · 外部链接仅开放单个任务":"本地演示 · 可模拟填报和审核，外部链接需团队版")+'</span></div><div>'+indicatorDesk.link()+(team?.user.role==="管理员"?button("机构互联","links"):"")+(writable()?btn("批量识别财报","ed-batch")+button("单次采集","plan")+button("新建按季计划","cycle","","primary"):"")+'</div></div>'+panel('<div class="cy-summary">'+[["任务总数",all.length],["已入账",done],["逾期待报",all.filter(late).length],["风险待整改",all.filter(t=>t.status==="整改中").length]].map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join("")+'</div><div class="bar iv"><div class="pills">'+tabs+'</div></div>'+table(["季度","类型","填报主体","负责人","截止日","状态","上次催办","站内提醒","操作"],rows))+planList();
  }
  const plans=()=>db.settings.intakePlans||[];
  function planList(){
@@ -57,9 +58,27 @@ const intakeDesk=(()=>{
   const now=new Date(),code=now.getFullYear()*4+Math.floor(now.getMonth()/3)-1;
   now.setDate(now.getDate()+14);
   const funds=[...db.自管基金,...db.参股基金],children=new Set(funds.flatMap(f=>(db.notes[f.id]?.已投子基金信息||[]).map(n=>investor.resolve(db,"已投子基金信息",n))).filter(Boolean));
-  const choose=(list,k)=>'<h3>'+k+' · '+list.length+'</h3>'+list.map(r=>'<label class="in-target"><input type="checkbox" name="target" value="'+esc(r.id)+'"> '+esc(r.基金名称||r.项目名称)+' · '+esc(r.基金经理||r.项目经理||"未分配")+'</label>').join("");
+  const choose=(list,k)=>'<h3>'+k+' · '+list.length+'</h3>'+list.map(r=>'<label class="in-target"><input type="checkbox" name="target" value="'+esc(r.id)+'"> '+esc(r.基金名称||r.项目名称)+(db.settings.indicatorPlans?.some(s=>s.target===r.id)?" · 分期指标":"")+' · '+esc(r.基金经理||r.项目经理||"未分配")+'</label>').join("");
   modal(recurring?"新建按季采集计划":"单次采集",(recurring?cycleFields(code,people):'<div class="bar"><label>报送季度<input id="in-period" value="'+Math.floor(code/4)+'Q'+(code%4+1)+'"></label><label>截止日<input type="date" id="in-due" min="'+day()+'" value="'+now.toLocaleDateString("sv-SE")+'"></label></div><p>勾选本期报送主体。创建后可逐项生成填报链接，不会自动发送消息。</p>')+'<div class="in-list">'+choose(db.直投项目管理.filter(r=>r.项目状态!=="全部退出"),"企业项目")+choose([...children],"已关联子基金")+choose(db.自管基金.filter(f=>!children.has(f)),"其他自管基金")+'</div>'+button(recurring?"启用计划":"创建任务",recurring?"cycleCreate":"create","","primary"));
   if(recurring)preview();
+  else{
+   const input=$("#in-period");
+   const sync=()=>{
+    const period=input.value.trim();
+    for(const box of document.querySelectorAll(".in-list input[name=target]")){
+     const id=box.value,company=db.直投项目管理.some(p=>p.id===id);
+     const schema=intakeCore.schemaFor(db,id,period);
+     const reason=tasks().some(t=>t.target===id&&t.period===period&&t.status!=="已取消")?"已有任务":intakeCore.existing(db,id,period,company)?"已有底稿":"";
+     box.disabled=!!reason;
+     if(reason)box.checked=false;
+     const label=box.closest("label");
+     let tip=label.querySelector("small");
+     if(!tip){tip=document.createElement("small");label.append(tip)}
+     tip.textContent=reason?" · "+reason:schema?.items.length?" · V"+schema.version+"（"+schema.items.length+" 项）":"";
+    }
+   };
+   input.addEventListener("input",sync);sync();
+  }
  }
  const val=id=>document.getElementById("in-"+id).value;
  function flowEditor(t){
@@ -99,14 +118,14 @@ const intakeDesk=(()=>{
    const old=list[i-1]?.values;
    const changed=old?[...new Set([...Object.keys(old),...Object.keys(v.values)])].filter(k=>String(old[k]??"")!==String(v.values[k]??"")):[];
    const files=v.files.map(f=>btn("下载原件 · "+f.name,"download",f.id,"link")).join("")||"未附原件";
-   const diff=old?(changed.length?table(["修订项","上次","本次"],changed.map(k=>[esc(k),esc(old[k]??"—"),esc(v.values[k]??"—")])):"填报值未变化"):"";
+   const diff=old?(changed.length?table(["修订项","上次","本次"],changed.map(k=>[esc(indicatorDesk.name(t,k)),esc(old[k]??"—"),esc(v.values[k]??"—")])):"填报值未变化"):"";
    return '<details '+(i===list.length-1?'open':'')+'><summary>'+esc(["第 "+(i+1)+" 版",v.date,v.actor,v.reason?"已退回":v.approved?"已入账":"待审核"].filter(Boolean).join(" · "))+'</summary><p>'+files+'</p>'+(v.positions?positionTable(v.positions):'')+(v.flows?flowTable(v.flows):'')+diff+
-    (v.reason?'<p>'+esc((v.reviewer||"审核人")+" 退回 · "+v.reason)+'</p>':"")+
-    (i<list.length-1?table(["历史填报项","原值"],Object.entries(v.values).map(([k,x])=>[esc(k),esc(x)])):"")+'</details>';
+    indicatorDesk.comments(t,v.corrections)+(v.reason?'<p>'+esc((v.reviewer||"审核人")+" 退回 · "+v.reason)+'</p>':"")+
+    (i<list.length-1?table(["历史填报项","原值"],Object.entries(v.values).map(([k,x])=>[esc(indicatorDesk.name(t,k)),esc(x)])):"")+'</details>';
   }).reverse().join("");
  }
  function details(t){
-  return '<p>'+esc([t.name,t.period,t.status,"截止 "+t.due].join(" · "))+'</p>'+(t.values?table(["填报项","人民币万元 / 人"],Object.entries(t.values).map(([k,v])=>[esc(k),esc(v)])):"")+versions(t)+t.history.map(h=>'<p>'+esc(h.date+" · "+h.actor+" · "+h.label)+'</p>').join("");
+  return '<p>'+esc([t.name,t.period,t.status,"截止 "+t.due,indicatorDesk.version(t)].filter(Boolean).join(" · "))+'</p>'+(t.values?table(["填报项","报送值"],Object.entries(t.values).map(([k,v])=>[esc(indicatorDesk.name(t,k)),esc(v)])):"")+versions(t)+t.history.map(h=>'<p>'+esc(h.date+" · "+h.actor+" · "+h.label)+'</p>').join("");
  }
  async function mutation(body){
   if(team)await sharedSave("intake",body);
@@ -274,7 +293,7 @@ const intakeDesk=(()=>{
   const op=(text,key)=>button(text,key,id,"primary");
   const reason='<label>处理意见<textarea id="in-reason" maxlength="500"></textarea></label>';
   if(a==="view")return modal("任务详情",details(t)+(t.risk?button("查看风险处置","resolve",id):"")+(["待填报","已退回"].includes(t.status)?button("取消本次任务","cancel",id):""));
-  if(a==="review")return modal("审核报送",details(t)+reason+button("退回修改","reject",id)+op("确认审核并入账","approve"));
+  if(a==="review")return modal("审核报送",details(t)+indicatorDesk.review(t)+reason+button("退回修改","reject",id)+op("确认审核并入账","approve"));
 
   if(a==="reminder")return modal("催办记录",'<p>请在联系填报人后登记。系统不会代发消息。</p><textarea readonly>'+esc(t.name+"，请于 "+t.due+" 前提交 "+t.period+" 经营数据。")+'</textarea>'+op("已催办，登记日期","remind"));
   if(a==="link")return modal("外部填报授权",'<p>持链接者可查看本任务的填报内容并提交一次。重新生成后原链接失效。请通过可信渠道交给指定填报人。</p>'+button("撤销现有链接","revoke",id)+op("生成新链接","issue"));
@@ -282,7 +301,7 @@ const intakeDesk=(()=>{
    const res=await teamRequest("intake",{action:a,id,revision:team.revision});
    return modal("外部填报授权",res.token?'<p>请复制保存，关闭后无法再次查看。跨设备访问需要可访问的团队服务地址。</p><textarea readonly>'+esc(location.origin+"/fill#"+res.token)+'</textarea>':"链接已撤销");
   }
-  if(a==="form"){modal("填报 · "+t.period,'<p>'+esc(t.name)+' · 金额单位为人民币万元，人数单位为人</p>'+(t.reason?'<p>退回原因 · '+esc(t.reason)+'</p>':"")+'<div class="in-fields">'+intakeCore.fields(t.kind).map((k,i)=>'<label>'+esc(k)+(i<(t.kind==="企业"?4:1)?" *":"")+'<input type="number" step="any" name="'+esc(k)+'" value="'+esc(t.values?.[k]??"")+'"></label>').join("")+'<label>说明<textarea name="说明">'+esc(t.values?.说明||"")+'</textarea></label></div>'+flowEditor(t)+positionOption(t)+'<label>本次原件（选填，PDF、XLSX、PNG、JPG，限 8 MB，重报请重新选择）<input id="intakeEvidence" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+op("提交审核","submit"));
+  if(a==="form"){modal("填报 · "+t.period,'<p>'+esc(t.name)+' · 金额单位为人民币万元，人数单位为人</p>'+(t.reason?'<p>退回原因 · '+esc(t.reason)+'</p>':"")+indicatorDesk.inputs(t)+flowEditor(t)+positionOption(t)+'<label>本次原件（选填，PDF、XLSX、PNG、JPG，限 8 MB，重报请重新选择）<input id="intakeEvidence" type="file" accept=".pdf,.xlsx,.png,.jpg,.jpeg"></label>'+op("提交审核","submit"));
    intakeReader.mount($("#intakeEvidence"),t);return;
   }
   if(a==="submit"){
@@ -290,7 +309,7 @@ const intakeDesk=(()=>{
    const flows=[...document.querySelectorAll("#in-flowRows [data-flow-row]")].map(row=>Object.fromEntries([...row.querySelectorAll("[data-f]")].map(el=>[el.dataset.f,el.value])));
    if(flows.length){intakeCore.projectFlows(db,t,flows,day());body.flows=flows}
    body.attachPositions=!!$("#in-positions")?.checked;
-   intakeCore.parse(t.kind,body.values);
+   intakeCore.taskValues(t,body.values);
    if(!file)return mutation(body);
    const upload=await intakeCore.evidence(file);
    if(team)return mutation({...body,upload});
@@ -299,7 +318,7 @@ const intakeDesk=(()=>{
    return mutation({...body,files:[{id:key,name:file.name,size:file.size}]});
   }
   if(a==="cancel"&&!confirm("确认取消任务并使链接失效？"))return;
-  return mutation({action:a,id,reason:a==="reject"?val("reason"):""});
+  return mutation({action:a,id,...(a==="reject"?{reason:val("reason"),corrections:indicatorDesk.corrections()}:{})});
  }
  document.addEventListener("click",async e=>{
   const el=e.target.closest('[data-a^="inbox-"]');if(!el||el.disabled)return;

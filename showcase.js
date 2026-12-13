@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","restore"].includes(requested);
+ const review=["review","strategy","indicators","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -367,6 +367,45 @@ const demoData=(()=>{
   d.settings.approvalRoutes=["自管基金","参股基金","直投项目管理"].map((module,i)=>({id:"route-"+i,module,section:i===2?"项目立项":"基金立项",minimum:0,prior:[],documents:[],nodes:[{mode:"any",members:["风控专员"]},{mode:"all",members:["投资总监","财务负责人"]}],enabled:true,updated:"2026-10-08"}));
   d.settings.reportTemplates=Object.keys(ledgerLayout).map((report,i)=>({id:"tpl-"+i,name:report.replace("报表","摘要"),report,keys:ledgerColumns(ledgerSchema(report)).slice(0,8).map(c=>c.key)}));
  }
+ function indicatorSamples(d){
+  // Values and definitions are fictional and only belong to newly created demos.
+  for(const k of [0,5,6,7,12,15,16]){
+   const target="P"+k,software=k===12,medical=k===15;
+   const template=software?[["客户续费率","%","百分比","本季续约客户数占到期客户数"],["活跃客户","家","非负整数","季末有付费合同且当季有使用记录的企业"]]:
+    medical?[["覆盖医院","家","非负整数","季末已签约且有订单的医院"],["试剂复购率","%","百分比","上季采购客户本季再次采购占比"]]:
+    [["季度产能","万件","非负数","按现有生产线标准工时计算的当季可生产件数"],["产能利用率","%","百分比","本季度实际产量占季度产能的比例"]];
+   const items=template.map(([name,unit,format,definition],i)=>({name,unit,format,definition,required:false}));
+   const author={name:"运营管理部",role:"管理员",local:true};
+   const configure=(base,start,when)=>intakeCore.apply(d,{action:"indicatorSave",target,start,items,base},author,when,"sample-schema-"+k+"-"+base);
+   configure(0,"2024Q1","2024-01-02");
+   if(k===0||software){
+    items.push({name:software?"新增签约额":"在手订单",unit:"万元",format:"非负数",definition:software?"当季新增合同含税金额":"季末尚未履约的合同金额",required:false});
+    configure(1,"2026Q1","2026-01-02");
+   }
+   for(const r of d.notes[target].财务情况.filter(r=>r.报表类型==="季度报表")){
+    const period=r.年度+"Q"+("一二三四".indexOf(r.期间[0])+1);
+    const s=intakeCore.schemaFor(d,target,period);
+    if(!s)continue;
+    const n=intakeCore.quarterNo(period)-2024*4;
+    const values=software?[74+n*1.6,120+n*9,1350+n*87]:medical?[86+n*5,67+n*2]:[85+7*k+n*4,65+n*1.9+(n%3)*4,1300+n*74];
+    r.经营指标=s.items.map((f,i)=>({...f,version:s.version,value:String(+values[i].toFixed(1))}));
+   }
+   for(const t of d.settings.intake.filter(t=>t.target===target&&t.status!=="已取消")){
+    const s=intakeCore.schemaFor(d,target,t.period);
+    if(!s)continue;
+    t.indicators={version:s.version,start:s.start,items:structuredClone(s.items)};
+    if(t.values){
+     const row=d.notes[target].财务情况.find(x=>x.任务编号===t.id);
+     const values=row?.经营指标||s.items.map((f,i)=>({...f,value:String(i?76:138)}));
+     Object.assign(t.values,Object.fromEntries(values.map(x=>[x.key,x.value])));
+     if(t.status==="已退回"){
+      t.corrections=[{key:"说明",note:t.reason},{key:"kpi_0",note:"请按实际产生订单的医院去重统计。"}];
+      t.submissions.at(-1).corrections=t.corrections;
+     }
+    }
+   }
+  }
+ }
  function create(){
   const d=seed(),fs=[...d.自管基金,...d.参股基金];
   d.notes={daily:[]};d.settings={receipts:[],collaboration:[],policyClaims:[],policyResults:[],intake:[],industryMonitor:{code:"C34",name:"通用设备制造业",keywords:"装备,制造,精密",limit:10}};
@@ -377,7 +416,7 @@ const demoData=(()=>{
   });
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
-  registers(d,fs);workflows(d);
+  registers(d,fs);workflows(d);indicatorSamples(d);
   d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
   return d;
  }

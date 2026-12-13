@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","archives","forms","reading","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","filing","returns","meeting","weekly","archives","forms","reading","feeds","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -569,7 +569,8 @@ const demoData=(()=>{
    clauseBook.apply(d,{action:"clCreate",project:"P6",kind:"信息披露",contract:d.notes.P6.协议签订[0].id,title:"提交经营范围变更备案回执",lead:10,owner:u.name,supervisor:"模拟督办员",due:"2026-12-10"},u,"2026-11-28","gov-filing");
    governanceCore.apply(d,{action:"govTask",target:"P6",meeting:d.notes.P6.公司三会[1].id,basis:"董事会决议 2026 年第 8 号",resolution:"控制年度设备支出，按月复核执行进度。",text:"提交四季度预算执行情况及差异说明",owner:u.name,due:"2026-12-25"},u,"2026-11-30","gov-budget");
   }
-  d.settings.watchFeed=[{id:"demo-source-01",project:"P6",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
+  d.settings.watchFeed=[{id:"demo-source-01",project:"P6",fetchedAt:"2026-12-04T08:00:00.000Z",date:"2026-12-04",source:"演示风险库",type:"工商变更",title:"经营范围新增半导体设备制造，待核实对原投资计划的影响。"}];
+  if(mode==="feeds")externalDesk.seed(d);
   if(mode==="forms"){
    const kind="自管基金",stage="合规复核",a="股权投资部",b="产业投资部",s=d.settings;
    const order=[...detailGroups.投资流程];order.splice(order.indexOf("尽职调查")+1,0,stage);

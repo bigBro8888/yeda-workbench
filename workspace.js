@@ -323,7 +323,7 @@ function records(){
  if(page==="项目现金流")return db.直投项目管理.flatMap(p=>{
   const notes=db.notes[p.id]||{}, entries=[...(notes.现金流||[]),...(notes.资金流水||[]).map(n=>({...n,发生时间:n.费用发生时间,类型:n.资金流向,"发生金额（万元）":n["费用金额（万元）"]})),...(notes.项目回收款||[]).map(n=>({...n,发生时间:n.时间,类型:"收款",资金类型:n.回收款类型,"发生金额（万元）":n["金额(万元)"]}))];
   return entries.map(r=>({...r,企业名称:p.企业全称,发生日期:r.发生时间,资金去向:r.类型}))});
- if(page==="市值统计")return db.股票列表.map(r=>({...r,投资经理:r.数据维护人,"股价（元/人民币）":r.当前股价,"当前持仓（股）":r.持仓股数,"期末市值（亿元/人民币）":((+r.当前股价||0)*(+r.持仓股数||0)/1e8).toFixed(6)}));
+ if(page==="市值统计")return db.股票列表.map(r=>({...r,投资经理:r.数据维护人,"股价（元/人民币）":r.当前股价,"当前持仓（股）":r.持仓股数,"期末市值（亿元/人民币）":[r.当前股价,r.持仓股数].every(v=>v!=null&&String(v).trim()!==""&&Number.isFinite(+v)&&+v>=0)?(+r.当前股价*+r.持仓股数/1e8).toFixed(6):"待核对"}));
  return db[page]||[];
 }
 function visibleRows(){return records().filter(r=>(!query||Object.entries(r).some(([k,v])=>(!k.startsWith("cf_")||customFields.defs(db,page).some(f=>f.key===k&&customFields.applies(f,r)))&&String(v).includes(query)))&&(!filter||Object.values(r).some(v=>String(v)===filter))&&Object.entries(facets).every(([k,v])=>facetMatches(r,k,v))&&(!proj()||!post||inPostInvestment(r.项目状态)))}

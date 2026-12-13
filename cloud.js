@@ -73,6 +73,7 @@ const cloud = (() => {
    mode.add(new Option("项目档案演示","archives"));
    mode.add(new Option("部门表单演示","forms"));
    mode.add(new Option("财报识别演示","reading"));
+   mode.add(new Option("外部数据演示","feeds"));
    mode.add(new Option("初筛演示","screening"));
    mode.add(new Option("投决演示","deals"));
    mode.add(new Option("治理演示","governance"));
@@ -160,7 +161,7 @@ const cloud = (() => {
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
    ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+weeklyDesk.banner()+investmentReview.reminders()+mix()+personal.home()+committeeDesk.home();
  }
- const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
+ const sections=["在管项目","收集中心","报送任务","风险监测","组合风险","外部数据","财务报表","项目跟进","重大风险事项","投后会议","定期报告","已退出"];
  function postData(){
   const all=db[project].filter(r=>inPostInvestment(r.项目状态));
   const live=all.filter(r=>r.项目状态!=="全部退出");
@@ -195,6 +196,7 @@ const cloud = (() => {
  function aftercareBody(section,all,live,notes){
   if(section==="组合风险")return intakeDesk.portfolio(workspaceNav.source());
   if(section==="风险监测")return riskMonitor.screen();
+  if(section==="外部数据")return externalDesk.screen();
   if(section==="报送任务")return intakeDesk.screen();
   if(section==="收集中心")return recordView.collection();
   const open=(r,label,g,k)=>jump(label,project,r.id,g,k,"post");

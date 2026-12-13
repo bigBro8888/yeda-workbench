@@ -117,7 +117,7 @@ async function members(){
 async function scheduleTeam(){
  const cfg=db.settings.disclosureSchedule||{targets:[],at:"18:00"};
  const items=db.settings.disclosures||[],history=await teamRequest("history");
- modal("披露采集与推送",'<div class="fields"><label>证券代码（每行一个，市场用 listed 或 neeq）<textarea name="targets" placeholder="listed 600000">'+esc(cfg.targets.map(t=>t.market+" "+t.code).join("\n"))+'</textarea></label><label>每日运行时间<input type="time" name="at" value="'+esc(cfg.at)+'"></label><label><input type="checkbox" name="enabled" '+(cfg.enabled?"checked":"")+'>启用每日采集</label><label><input type="checkbox" name="email" '+(cfg.email?"checked":"")+' '+(team.services.mail?"":"disabled")+'>新增公告邮件推送'+(team.services.mail?"":"（待配置 SMTP）")+'</label></div><div class="queryline">'+btn("保存调度","saveSchedule")+btn("立即采集","collectNow")+'</div><h3>公告索引</h3>'+table(["企业","公告","披露日期","来源"],items.slice(0,100).map(r=>[esc(r.issuer),safeLink(r.link,r.title),esc(r.day),esc(r.source)]))+'<h3>任务记录</h3>'+table(["任务","结果","时间","详情"],history.map(r=>[esc(r.kind),esc(r.status),esc(r.at),esc(r.detail)])));
+ modal("披露采集与推送",'<div class="fields"><label>证券代码（每行一个，市场用 listed 或 neeq）<textarea name="targets" placeholder="listed 600000">'+esc(cfg.targets.map(t=>t.market+" "+t.code).join("\n"))+'</textarea></label><label>每日运行时间<input type="time" name="at" value="'+esc(cfg.at)+'"></label><label><input type="checkbox" name="enabled" '+(cfg.enabled?"checked":"")+'>启用每日采集</label><label><input type="checkbox" name="email" '+(cfg.email?"checked":"")+' '+(team.services.mail?"":"disabled")+'>新增公告邮件推送'+(team.services.mail?"":"（待配置 SMTP）")+'</label></div><div class="queryline">'+btn("保存调度","saveSchedule")+btn("立即采集","collectNow")+'</div><h3>公告索引</h3>'+table(["企业","公告","披露日期","来源","首次采集"],items.slice(0,100).map(r=>[esc(r.issuer),safeLink(r.link,r.title),esc(r.day),esc(r.source),externalDesk.date(r.fetchedAt)]))+'<h3>任务记录</h3>'+table(["任务","结果","时间","详情"],history.map(r=>[esc(r.kind),esc(r.status),esc(r.at),esc(r.detail)])));
 }
 async function companyLookup(r){
  const term=r.企业全称||r.基金名称||r.项目名称||"";
@@ -166,7 +166,16 @@ document.addEventListener("click",async e=>{
   }
   if(a==="collectNow"){el.disabled=true;if(!db.settings.disclosureSchedule?.targets?.length)throw Error("请先保存采集目标");const result=await teamRequest("collect",{});await refreshTeam();await scheduleTeam();notice(result.message)}
   if(a==="companyInfo"){await companyLookup(record()||records().find(x=>x.id===el.dataset.v)||{})}
-  if(a==="lookupCompany"){const r=await teamRequest("company",{term:el.form.elements.查询主体.value,kind:el.form.elements.信息类型.value});$("#companyResult").innerHTML=r.fields?table(["字段","结果"],r.fields.map(pair=>pair.map(esc))):table(["企业","年份","金额","比例","来源"],r.rows.map(x=>[x.name,x.year,x.amount,x.percent,x.source].map(esc)))}
-  if(a==="applyQuote"){const r=db.股票列表.find(r=>r.id===el.dataset.v);const quote=await teamRequest("quote",{code:r.股票代码});const old=r.当前股价;r.当前股价=quote.price;r.最后更新时间=quote.asof.slice(0,10);logs(r.id,"行情更新："+old+" → "+quote.price+"，来源时间 "+quote.asof);await persist();render();notice("行情已更新")}
+  if(a==="lookupCompany"){
+   const host=$("#companyResult"),fields=el.form.elements,term=fields.查询主体.value,kind=fields.信息类型.value;
+   host.textContent="正在查询授权数据…";el.disabled=true;
+   try{
+    const r=await teamRequest("company",{term,kind});
+    if(!host.isConnected||fields.查询主体.value!==term||fields.信息类型.value!==kind){host.textContent="查询条件已变化，请重新查询";return}
+    const cell=x=>x==null||String(x).trim()===""?"未披露":esc(x);
+    host.innerHTML="<p>"+esc(r.provider)+" · 采集于 "+externalDesk.date(r.fetchedAt)+"</p>"+(r.fields?table(["字段","结果"],r.fields.map(pair=>pair.map(cell))):table(["企业","年份","金额","比例","来源"],r.rows.map(x=>[x.name,x.year,x.amount,x.percent,x.source].map(cell))));
+   }catch(err){host.textContent="本次未取得数据";throw err}finally{el.disabled=false}
+  }
+  if(a==="applyQuote"){const r=db.股票列表.find(r=>r.id===el.dataset.v);const quote=await teamRequest("quote",{code:r.股票代码});const old=r.当前股价;r.当前股价=quote.price;r.最后更新时间=quote.asof.slice(0,10);r.数据说明=quote.provider+" · 采集于 "+externalDesk.date(quote.fetchedAt);logs(r.id,"行情更新："+old+" → "+quote.price+"，来源时间 "+quote.asof+"，"+r.数据说明);await persist();render();notice("行情已更新")}
  }catch(err){showFailure(err)}finally{if(a==="collectNow")el.disabled=false}
 });

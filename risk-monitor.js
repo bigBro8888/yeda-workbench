@@ -47,7 +47,7 @@ const riskMonitor=(()=>{
    for(const x of d.settings.watchFeed||[])if(x.project===p.id&&!seen.has(x.id)){
     seen.add(x.id);
     const decision=d.settings.collaboration?.find(t=>t.target===p.id&&t.governance?.feed?.id===x.id);
-    add("feed-"+x.id,x.date,x.type,x.title+" · "+x.source,decision?"公司治理":"企业概况",decision?"公司三会":"",decision?decision.closed?"已销号":"已关联决议":"待核实",x.url);
+    add("feed-"+x.id,x.date,x.type,x.title+(x.type==="融资动态"||Object.hasOwn(x,"amount")?" · 金额"+externalDesk.amount(x.amount):"")+" · "+x.source+(x.fetchedAt?" · 采集于 "+externalDesk.date(x.fetchedAt):""),decision?"公司治理":"企业概况",decision?"公司三会":"",decision?decision.closed?"已销号":"已关联决议":"待核实",x.url);
     rows.at(-1).feed=x.id;
    }
   }
@@ -75,40 +75,52 @@ const riskMonitor=(()=>{
  }
  function prepareFeed(payload){
   if(!Array.isArray(payload?.items)||payload.items.length<1||payload.items.length>5000)throw Error("请选择含 1 至 5000 条 items 的 JSON 文件");
-  const previous=new Set((db.settings.watchFeed||[]).map(x=>x.id));
+  const previous=new Map((db.settings.watchFeed||[]).map(x=>[x.id,x]));
   const rows=[];let skipped=0,unmatched=0;
   for(const [i,r] of payload.items.entries()){
    const fail=()=>{throw Error("第 "+(i+1)+" 条的字段、日期、信用代码或来源网址无效")};
    if(!["id","source","title","code","date","type","url"].every(k=>typeof r?.[k]==="string"&&r[k].trim()&&r[k].length<=500))fail();
    const code=r.code.toUpperCase().trim();
-   if(!/^[A-Z0-9]{18}$/.test(code)||!["工商变更","司法风险","舆情","监管公告"].includes(r.type)||!/^20\d\d-\d\d-\d\d$/.test(r.date)||!Number.isFinite(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date||r.date>day())fail();
+   if(!/^[A-Z0-9]{18}$/.test(code)||!externalDesk.kinds.includes(r.type)||!/^20\d\d-\d\d-\d\d$/.test(r.date)||!Number.isFinite(Date.parse(r.date))||new Date(r.date).toISOString().slice(0,10)!==r.date||r.date>day())fail();
    let url;try{url=new URL(r.url)}catch{fail()}
    if(url.protocol!=="https:"||url.username||url.password)fail();
+   const amount=externalDesk.money(r.amount);
    const matches=db.直投项目管理.filter(p=>String(p.统一社会信用代码||"").trim().toUpperCase()===code);
    if(!matches.length)unmatched++;
    for(const p of matches){
     const id=JSON.stringify([p.id,r.source.trim(),r.id.trim()]);
-    if(previous.has(id)){skipped++;continue}
-    rows.push({project:p.id,id,date:r.date,title:r.title,type:r.type,url:url.href,source:r.source});
-    previous.add(id);
+    const item={project:p.id,id,date:r.date,title:r.title,type:r.type,url:url.href,source:r.source.trim()};
+    if(amount!==null||r.type==="融资动态")item.amount=amount;
+    if(previous.has(id)){
+     if(externalDesk.stable(previous.get(id))!==externalDesk.stable(item))throw Error("第 "+(i+1)+" 条事件编号与已有内容冲突，请核对来源");
+     skipped++;continue;
+    }
+    rows.push(item);previous.set(id,item);
    }
   }
   return {rows,skipped,unmatched};
  }
  function importFeed(){
-  modal("导入外部风险线索",'<p>仅在本浏览器处理已授权的 JSON 数据。按统一社会信用代码匹配直投项目，按项目、来源和事件编号去重。导入后须人工核实。</p>'+btn("下载格式示例","watchTemplate","","link")+'<input id="feed-upload" type="file" accept=".json"><div id="feed-result" aria-live="polite"></div>');
+  modal("导入外部风险线索",'<p>仅在本浏览器处理已授权的 JSON 数据。按统一社会信用代码匹配直投项目，按项目、来源和事件编号去重。支持工商变更、融资动态、司法风险、监管公告和舆情。可选金额 amount 以万元计，未披露请留空。导入后须人工核实。</p>'+btn("下载格式示例","watchTemplate","","link")+'<input id="feed-upload" type="file" accept=".json"><div id="feed-result" aria-live="polite"></div>');
   const file=$("#feed-upload"),out=$("#feed-result");
   file.onchange=async()=>{
    out.innerHTML="";out.payload=null;
    const f=file.files[0];if(!f)return;
+   let data;
    try{
     if(f.size>4*1024*1024)throw Error("文件不能超过 4 MB");
-    const data=JSON.parse(await f.text());
-    if(f!==file.files[0])return;
+    data=JSON.parse(await f.text());
+    if(!file.isConnected||f!==file.files[0])return;
     const {rows,skipped,unmatched}=prepareFeed(data);
     out.payload=data;
+    if(!rows.length){externalDesk.fileResult(f,data,{rows,skipped,unmatched});if(group==="外部数据")cloud.switchPost()}
     out.innerHTML='<p>新增 '+rows.length+' 条 · 重复 '+skipped+' 条 · 未匹配 '+unmatched+' 条</p>'+(rows.length?table(["项目","来源","事件（前 20 条）"],rows.slice(0,20).map(x=>[esc(byId(db,x.project).项目名称),esc(x.source),esc(x.date+" · "+x.title)]))+btn("确认导入","watchCommit","","primary"):"");
-   }catch(err){out.textContent=err.message}
+   }catch(err){
+    if(!file.isConnected||f!==file.files[0])return;
+    const reason=err instanceof SyntaxError?"JSON 格式无效":err.message;
+    out.textContent=reason;
+    try{externalDesk.fileResult(f,data,null,reason);if(group==="外部数据")cloud.switchPost()}catch{out.textContent+="，记录未保存"}
+   }
   };
  }
  function timeline(){
@@ -126,19 +138,22 @@ const riskMonitor=(()=>{
   }
   cut.onchange=filter.onchange=draw;draw();
  }
+ function controls(x){
+   const follow=(db.settings.collaboration||[]).find(t=>t.signal===x.id&&t.target===x.owner);
+   let action=follow?btn((follow.closed?"已销号":follow.remedy?.status||"整改中")+" · "+follow.assignee,"inbox-resolve",follow.id,"link"):writable()?btn("交办","watchAssign",x.id,"link"):"—";
+   if(x.director)action=btn("查看任期","cloudGo",JSON.stringify(["直投项目管理",x.owner,x.section,x.tab,"post"]),"link");
+   else if(x.clause)action=btn("查看条款","cl-detail",x.clause,"link");
+   else if(x.feed&&writable()&&(!follow||!follow.governance&&!follow.closed&&!follow.remedy))action=governanceDesk.verify(x.owner,x.feed)+"<br>"+action;
+   return action;
+ }
  function screen(){
   const rows=signals(db,day()),types=["全部",...new Set(rows.map(x=>x.type))];
   const filter=types.includes(sub)?sub:"全部";
   const choices=types.map(t=>btn(t+" "+rows.filter(x=>t==="全部"||x.type===t).length,"cloudGo",JSON.stringify(["投后管理","","风险监测",t,detailMode]),filter===t?"active":"")).join("");
   const records=rows.filter(x=>filter==="全部"||x.type===filter);
-  const actions=(db.settings.collaboration||[]);
   return investmentReview.health(rows)+'<p class="muted">按最近已结束季度核对缺报，财务指标取最新可用季度 · 营收同比下降 ≥ 20%、净利润为负、资产负债率 ≥ 80% · 董事任期提前 60 天，普通事项提前 30 天，投资条款按各自提醒日</p>'+salesPanel()+intakeDesk.register()+panel('<div class="bar iv"><div class="pills">'+choices+'</div></div><p>预警用于筛查，请核对底稿后处理。外部数据按统一社会信用代码匹配，请逐条核实并关联决议。</p>'+btn("整改历史查询","watchTrail")+(!team?btn("导入风险线索","watchImport"):team?.user.role==="管理员"&&team.services.watch?btn("同步授权风险源","watchSync"):"")+table(["项目","信号","依据","时间","级别","跟进"],records.map(x=>{
-   const follow=actions.find(t=>t.signal===x.id&&t.target===x.owner);
    const source=btn(x.name,"cloudGo",JSON.stringify(["直投项目管理",x.owner,x.section,x.tab,"post"]),"link");
-   let action=follow?btn((follow.closed?"已销号":follow.remedy?.status||"整改中")+" · "+follow.assignee,"inbox-resolve",follow.id,"link"):writable()?btn("交办","watchAssign",x.id,"link"):"—";
-   if(x.director)action=btn("查看任期","cloudGo",JSON.stringify(["直投项目管理",x.owner,x.section,x.tab,"post"]),"link");
-   else if(x.clause)action=btn("查看条款","cl-detail",x.clause,"link");
-   else if(x.feed&&writable()&&(!follow||!follow.governance&&!follow.closed&&!follow.remedy))action=governanceDesk.verify(x.owner,x.feed)+"<br>"+action;
+   const action=controls(x);
    return [source,esc(x.type),esc(x.body)+(x.url&&/^https:\/\//.test(x.url)?' <a href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">来源</a>':""),esc(x.date),esc(x.level),action];
   })));
  }
@@ -170,14 +185,18 @@ const riskMonitor=(()=>{
     return download(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),"风险线索格式示例.json");
    }
    if(!team&&a==="watchCommit"){
-    const {rows}=prepareFeed($("#feed-result").payload);
+    const data=$("#feed-result").payload,result=prepareFeed(data),{rows}=result;
     if(!rows.length)throw Error("没有新记录");
-    const copy=structuredClone(db);copy.settings.watchFeed=[...rows,...(copy.settings.watchFeed||[])];
-    localStorage.setItem(storage,JSON.stringify(copy));db=copy;
-    $("#modal").close();navigate("投后管理","","风险监测","全部");render();notice("已登记 "+rows.length+" 条待核实线索");return;
+    externalDesk.fileResult($("#feed-upload").files[0],data,result);
+    $("#modal").close();
+    if(group==="外部数据")cloud.switchPost();
+    else {navigate("投后管理","","风险监测","全部");render()}notice("已登记 "+rows.length+" 条待核实线索");return;
    }
    if(a==="watchRun")return await intakeDesk.mutation({action:"salesTick"});
-   if(a==="watchSync"){const res=await teamRequest("watch",{});await refreshTeam();return notice("同步 "+res.count+" 项风险线索")}
+   if(a==="watchSync"){
+     try{const res=await teamRequest("watch",{});await refreshTeam();return notice("同步 "+res.count+" 项风险线索")}
+     catch(err){if(group==="外部数据")cloud.switchPost();throw err}
+    }
    const x=signals(db,day()).find(r=>r.id===v);
    if(!x)throw Error("线索已变化，请刷新");
    if(a==="watchAssign"){
@@ -191,5 +210,5 @@ const riskMonitor=(()=>{
    }
   }catch(err){showFailure(err)}finally{el.disabled=false}
  });
- return {signals,screen,evidence,prepareFeed};
+ return {signals,screen,evidence,prepareFeed,controls};
 })();

@@ -6,7 +6,7 @@ const demoData=(()=>{
  const previous="yeda.showcase.v1",current="yeda.showcase.v2";
  const requested=team?null:new URLSearchParams(location.search).get("demo");
  const hasPrevious=!team&&localStorage.getItem(previous)!==null;
- const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","restore"].includes(requested);
+ const review=["review","strategy","indicators","screening","deals","governance","capital","allocation","liquidation","relations","restore"].includes(requested);
  const mode=review?requested:requested==="0"?"0":requested==="previous"&&hasPrevious?"previous":"1";
  const enabled=!team&&mode!=="0",legacy=enabled&&mode==="previous";
  const storage=review?"yeda.showcase."+mode+".v1":legacy?previous:current;
@@ -141,6 +141,7 @@ const demoData=(()=>{
  function holdings(d,fs){
   // Ownership edges also drive LP commitments, look-through reports and portfolio risk.
   for(const [a,b,share] of [[0,1,25],[0,2,20],[0,3,20],[8,6,25],[1,8,20],[2,5,20],[3,4,20],[3,7,25]]){
+   if(mode==="relations"&&b===6)continue;
    const r=fs[a],c=fs[b],n=d.notes[r.id],paid=c.基金实缴规模,sub=c.基金认缴规模,cost=paid*share/100;
    n.已投子基金信息.push({id:idFor(r,"子基金",b),关联档案:c.id,基金名称:c.基金名称,生效日期:"2024-05-15",状态:c.基金状态,"权益比例（%）":share,"基金认缴规模（万元）":sub,"基金实缴规模（万元）":paid,"我方认缴规模（万元）":sub*share/100,"我方实缴规模（万元）":cost,"其他方认缴金额（万元）":sub*(100-share)/100,"其他方实缴金额（万元）":paid-cost,"剩余额度（万元）":sub-paid,"我方待实缴金额（万元）":(sub-paid)*share/100});
    r.已投资金额+=cost;
@@ -187,14 +188,19 @@ const demoData=(()=>{
  function fundBooks(d,fs,r,i){
   const n=d.notes[r.id],capital=r.基金实缴规模,person=r.基金经理;
   governance(r,n,i);
+  // Preserve completed mandates in the sample books without adding current management roots.
+  n.受托管理??=[{id:"mandate-"+i,委托方:i%2?"齐润产业资本":"滨海产业引导基金",受托主体:"示例投资集团",
+   受托范围:["投后走访与季度报告","季度经营数据复核","出资与分配核对"][i%3],协议编号:"DEMO-WT-2024-0"+(i+1),
+   生效日期:"2024-06-01",失效日期:i===8?"":"2025-05-01"}];
   const parent=fs.find(f=>d.notes[f.id].已投子基金信息.some(e=>e.关联档案===r.id));
   const parentRate=parent&&d.notes[parent.id].已投子基金信息.find(e=>e.关联档案===r.id)["权益比例（%）"];
-  const holders=[["示例投资集团",20],["滨海产业引导基金",40],["齐润产业资本",39-(parentRate||0)],[r.基金管理人,1]];
+  const mandateOnly=mode==="relations"&&i===6;
+  const holders=[[mandateOnly?"临湾发展控股":"示例投资集团",20],["滨海产业引导基金",40],["齐润产业资本",39-(parentRate||0)],[r.基金管理人,1]];
   if(parent)holders.push([parent.基金名称,parentRate]);
-  n.集团出资权益=[{id:"group-"+i,组织路径:"示例投资集团/产业投资平台",出资主体:"示例投资集团",主体编码:"DEMO-GROUP","集团持有比例（%）":100,"基金权益比例（%）":20,生效日期:"2024-05-15",登记依据:"合伙协议及出资清单"}];
+  n.集团出资权益=mandateOnly?[]:[{id:"group-"+i,组织路径:"示例投资集团/产业投资平台",出资主体:"示例投资集团",主体编码:"DEMO-GROUP","集团持有比例（%）":100,"基金权益比例（%）":20,生效日期:"2024-05-15",登记依据:"合伙协议及出资清单"}];
   n["认缴/实缴信息"]=holders.map(([name,pct],j)=>{
    const id="lp-"+i+"-"+j,amount=capital*pct/100;
-   const row={id,投资人名称:name,是否内部投资人:j===0?"是":"否",投资角色:j===3?"普通合伙人":"有限合伙人","认缴占比（%）":pct,"认缴金额（万元）":r.基金认缴规模*pct/100,"实缴金额（万元）":amount};
+   const row={id,投资人名称:name,是否内部投资人:j===0&&!mandateOnly?"是":"否",投资角色:j===3?"普通合伙人":"有限合伙人","认缴占比（%）":pct,"认缴金额（万元）":r.基金认缴规模*pct/100,"实缴金额（万元）":amount};
    if(!d.投资人库.some(x=>x.投资名称===name))d.投资人库.push({id:"inv-"+id,投资名称:name,投资人类型:"机构",是否内部投资人:row.是否内部投资人,填写时间:"2024-04-08",填写人:person});
    const counterparty={投资人编号:id,投资人名称:name,是否内部投资人:row.是否内部投资人};
    settle(d,r,"缴款通知",{...counterparty,期数:1,缴款截止日期:"2024-05-15","本期应缴金额（万元）":amount},"2024-05-15",name,person);
@@ -518,11 +524,16 @@ const demoData=(()=>{
    Object.assign(r,{基金简称:i===8?"新源成长基金（联合）":name,基金名称:name+"投资合伙企业（有限合伙）",基金类型:[0,1,2,3,8].includes(i)?"母基金":"子基金",基金状态:status,基金编号:"YD-"+(i<6?"S":"P")+"0"+(i+1),基金级别:i===0?"一级":i<4?"二级":i===6?"四级":"三级",基金经理:manager(i),基金管理人:i<6?"启明股权投资管理有限公司":name.slice(0,2)+"基金管理有限公司",统一社会信用代码:"DEMO-FUND-"+(i+1),出资主体:"示例投资集团",基金注册地址:address("烟台",i),成立时间:"2024-03-18",工商登记时间:"2024-03-18",工商到期日期:"2034-03-17",组织机构代码:"DEMO-F"+i,法定代表人或执行事务合伙人:manager(i+1),是否简易管理:"否",基金认缴规模:size,基金实缴规模:paid,已投资金额:0,已投项目数:0,"返投目标金额（万元）":Math.round(size*.24),录入时间:"2026-10-15"});
    d.notes[r.id]={已投子基金信息:[],已投项目信息:[],项目持仓估值:[],现金流:[]};
   });
+  if(mode==="relations"){
+   Object.assign(fs[6],{出资主体:"临湾发展控股",基金级别:"一级"});
+   d.notes[fs[6].id].受托管理=[{id:"mandate-6",委托方:"临湾发展控股",受托主体:"示例投资集团",受托范围:"投后管理、季度报告与退出跟踪",协议编号:"DEMO-WT-2025-06",生效日期:"2025-06-01",失效日期:"2028-06-01"}];
+   d.notes[fs[8].id].受托管理=[{id:"mandate-8",委托方:"滨海产业引导基金",受托主体:"示例投资集团",受托范围:"经营数据收集与风险跟踪",协议编号:"DEMO-WT-2026-01",生效日期:"2026-01-01",失效日期:""}];
+  }
   projects(d,fs);holdings(d,fs);
   fs.forEach((r,i)=>fundBooks(d,fs,r,i));
   registers(d,fs);workflows(d);indicatorSamples(d);
   if(typeof dealCore!=="undefined")dealSamples(d);
-  if(["indicators","screening","deals","governance","capital","allocation","liquidation"].includes(mode))collectionExamples(d);
+  if(["indicators","screening","deals","governance","capital","allocation","liquidation","relations"].includes(mode))collectionExamples(d);
   d.notes.P6.委派人员[0].委派结束时间="2026-12-28";
   d.notes.P6.公司三会.unshift({id:"P6-shareholders",事项标题:"审议经营范围变更及设备预算限额",事项日期:"2026-12-07",事项类型:"股东会",填写人:"演示用户",填写时间:"2026-12-07",状态:"审批通过"});
   if(mode==="governance"){
@@ -575,8 +586,8 @@ const demoData=(()=>{
    const mark=p?item[fair]:round(notes.基金估值[0]["期末净资产（万元）"]*ratio/100);
    const sale=p&&exit(p)?back:0,multiple=round((mark+back)/cost);
    const group=total(n.基金分配.filter(x=>x.是否内部投资人==="是"),"本期分配总金额（万元）"),nav=n.基金估值[0]["期末净资产（万元）"];
-   return {上一级基金名称:parent(f).基金名称,"市场化基金/常州国资基金":"市场化基金","其中：向金控集团分配金额（含清算回款）":group,
-    "基金估值（等于：所投项目估值之和+账上货币资金、金融资产+分配金额）":round(nav+row.累计向出资人分配金额),对应钟金控权益估值和回款:round(nav*.2+group),
+   return {上一级基金名称:parent(f)?.基金名称||'无上级基金',"市场化基金/常州国资基金":"市场化基金","其中：向金控集团分配金额（含清算回款）":group,
+    "基金估值（等于：所投项目估值之和+账上货币资金、金融资产+分配金额）":round(nav+row.累计向出资人分配金额),对应钟金控权益估值和回款:round(nav*total(n.集团出资权益,"基金权益比例（%）")/100+group),
     "收益情况 / MOIC":n.基金业绩[0].MOIC,被投资企业性质:p?p.企业类型:"有限合伙企业",项目来源:p?p.项目来源:"管理人推荐",被投资企业注册地:p?p.运营主体所在地:"烟台",
     详细地址:p?p.注册地址:sub.基金注册地址,"在江苏省内是否有实际经营业务的分/子公司":p&&inProvince(p)?"是":"否",门类:p?sector(p):"金融业",大类:p?p.清科行业:"股权投资基金",
     首次投资时间:item.生效日期,投资次数:1,本基金累计投资金额:cost,"本基金累计投资金额所占股权比例（%）":p?round(notes.项目估值.at(-1)["最新持股比例（%）"]*cost/p.初始投资金额):ratio,

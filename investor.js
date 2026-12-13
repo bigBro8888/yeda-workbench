@@ -51,6 +51,8 @@ const investor=(()=>{
  }
  function hierarchy(root,detail=false){
   const parents=funds(db).filter(f=>f!==root&&current(db,f,child).some(n=>resolve(db,child,n)===root));
+  const delegated=entries(db,root,mandateSection).filter(n=>active(n));
+  const remit=delegated.map(n=>'<div class="iv-up">受托管理　'+esc(n.委托方)+' → '+esc(n.受托主体)+'　'+esc(n.受托范围)+'　'+go(n.协议编号,kind(db,root),root.id,"日常管理",mandateSection)+'</div>').join("");
   const parentLine=parents.length?'<div class="iv-up">上级基金　'+parents.map(f=>go(label(f),kind(db,f),f.id)).join("　/　")+'</div>':"";
   const count=current(db,root,child).length,invested=current(db,root,holding).length;
   const manage=(r,k,text)=>go(text,kind(db,r),r.id,"基金投资情况",k);
@@ -58,11 +60,12 @@ const investor=(()=>{
    return [child,holding].map(k=>current(db,owner,k).map(n=>{
     const item=resolve(db,k,n),cycle=item&&path.includes(item);
     const title=item?label(item):first(n[nameKey(k)]);
-    const value=k===child?n[paid]:n[cost];
+    const value=k===child?n[paid]:n.权益变更?.some(e=>e.released!=null)?intakeCore.costAt(n,today()):n.当前在投成本??n[cost];
+    const stake=n.权益变更?.length?intakeCore.equityAt(n,today()):n[ratio];
     const status=k===child?first(item?.基金状态,n.状态):first(item?.项目状态,n.项目状态);
     const more=item&&!cycle&&k===child&&(current(db,item,child).length||current(db,item,holding).length);
     const info='<span class="iv-node-type">'+(k===child?"子基金":"项目")+'</span><strong>'+esc(title)+'</strong><small>'+esc(status)+'</small>';
-    const amount='<span class="iv-edge">'+(k===child?"我方实缴":"已投")+' '+fmt(value)+(num(value)===null?"":" 万元")+(num(n[ratio])!==null?" · 权益 "+fmt(n[ratio])+"%":"")+'</span>';
+    const amount='<span class="iv-edge">'+(k===child?"我方实缴":"在投成本")+' '+fmt(value)+(num(value)===null?"":" 万元")+(num(stake)!==null?" · 权益 "+fmt(stake)+"%":"")+'</span>';
     const action=cycle?"循环关联，已停止":item?go(k===child?"基金详情":"项目详情",kind(db,item),item.id):manage(owner,k,"核对关联");
     const row='<div class="iv-branch-row">'+(more?'<button class="iv-toggle" type="button" aria-expanded="true"><span>⌄</span>'+info+'</button>':'<div class="iv-leaf">'+info+'</div>')+amount+action+'</div>';
     return '<div class="iv-branch">'+row+(more?'<div class="iv-children">'+branches(item,[...path,item])+'</div>':"")+'</div>';
@@ -70,8 +73,8 @@ const investor=(()=>{
   }
   const limited=typeof scopedReader==="function"&&scopedReader();
   const tools=limited?"":'<div class="iv-manage">'+manage(root,child,"管理下级基金")+manage(root,holding,"管理已投项目")+'</div>';
-  if(!count&&!invested)return parentLine+'<div class="iv-none">'+(limited?"当前授权范围没有可见的投资关系":"暂无已登记的下级基金或项目")+tools+'</div>';
-  return parentLine+'<details '+(detail?'':'open')+' class="iv-nest"><summary>直接下级基金 '+count+' 支　·　直接投资项目 '+invested+' 个</summary><div class="iv-children">'+branches(root,[root])+'</div>'+tools+'</details>';
+  if(!count&&!invested)return remit+parentLine+'<div class="iv-none">'+(limited?"当前授权范围没有可见的投资关系":"暂无已登记的下级基金或项目")+tools+'</div>';
+  return remit+parentLine+'<details '+(detail?'':'open')+' class="iv-nest"><summary>直接下级基金 '+count+' 支　·　直接投资项目 '+invested+' 个</summary><div class="iv-children">'+branches(root,[root])+'</div>'+tools+'</details>';
  }
  function setBranch(toggle,open){
   toggle.setAttribute("aria-expanded",String(open));
@@ -141,15 +144,46 @@ const investor=(()=>{
   }
   return [...companies.values()];
  }
+ const mandateSection="受托管理";
+ function mandates(d,cut=""){
+  return funds(d).flatMap(f=>entries(d,f,mandateSection).filter(n=>n.生效日期&&active(n,cut||today())).map(n=>({f,n})));
+ }
+ function checkMandate(v,id){
+  for(const k of ["委托方","受托主体","受托范围","协议编号","生效日期"]){
+   if(!String(v[k]||"").trim())throw Error("请填写"+k);
+   v[k]=v[k].trim();
+  }
+  for(const date of [v.生效日期,v.失效日期].filter(Boolean)){
+   if(!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)throw Error("请填写有效的协议日期");
+  }
+  if(v.失效日期&&v.失效日期<=v.生效日期)throw Error("失效日期须晚于生效日期");
+  if(v.委托方===v.受托主体)throw Error("受托主体不能与委托方相同");
+  if(entries(db,record(),mandateSection).some(n=>n.id!==id&&n.协议编号.trim().toUpperCase()===v.协议编号.toUpperCase()&&
+     (!v.失效日期||n.生效日期<v.失效日期)&&(!n.失效日期||v.生效日期<n.失效日期)))throw Error("同一协议的受托期间重叠");
+ }
+ // A path is circular only when all its legs are active on at least one common day.
+ function loops(f,from,until,visited){
+  if(f.id===rid)return true;
+  if(visited.has(f))return false;
+  const path=new Set(visited).add(f);
+  return entries(db,f,child).some(n=>{
+   const a=n.生效日期>from?n.生效日期:from,b=n.失效日期&&(!until||n.失效日期<until)?n.失效日期:until;
+   if(b&&b<=a)return false;
+   const t=resolve(db,child,n);
+   return t&&loops(t,a,b,path);
+  });
+ }
  function groupTrace(d,cut=""){
   const nested=new Set(),issues=new Set(),byRoot=new Map(),entities=new Map();
-  for(const f of d.自管基金){
+  // A mandate adds a management starting point only. It never creates an investment edge.
+  const managed=[...new Set([...d.自管基金,...mandates(d,cut).map(x=>x.f)])];
+  for(const f of managed){
    const result=trace(d,f,cut);
    byRoot.set(f,result);
    for(const x of result.rows)if(x.k===child&&x.t)nested.add(x.t);
    for(const issue of result.issues)if(issue.includes("循环关联"))issues.add(issue);
   }
-  const roots=d.自管基金.filter(f=>!nested.has(f));
+  const roots=managed.filter(f=>!nested.has(f));
   for(const f of roots){
    const result=byRoot.get(f);
    for(const issue of result.issues)issues.add(issue);
@@ -229,7 +263,7 @@ const investor=(()=>{
  function extra(k,r){
   if(k==="项目持仓估值")return '<label>直接持有项目 *<select required name="关联档案" id="iv-link"><option value="">请选择基金已投项目</option>'+[...new Set(entries(db,record(),holding).map(n=>resolve(db,holding,n)).filter(Boolean))].map(p=>'<option value="'+esc(p.id)+'" '+(r.关联档案===p.id?"selected":"")+'>'+esc(p.项目名称+" · "+p.id)+'</option>').join("")+'</select></label><p>按本基金直接持有份额填报，金额为人民币万元。累计回收含本金和收益，未回收请填 0。</p>';
   if(![child,holding].includes(k))return "";
-  return '<label>关联档案<select name="关联档案" id="iv-link"><option value="">手工登记</option>'+pool(db,k).filter(t=>t.id!==rid).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===r.关联档案?"selected":"")+'>'+esc(kind(db,t)+" · "+t[nameKey(k)]+" · "+t.id)+'</option>').join("")+'</select></label><label>权益比例（%）<input name="'+ratio+'" type="number" step="any" min="0" max="100" '+(r.id&&r.关联档案&&r.生效日期&&num(r[ratio])>0?"readonly title=请通过权益变更登记新比例 ":"")+'value="'+esc(r[ratio])+'"></label>';
+  return '<p class="muted">选择已有档案即可关联。金额与权益按本基金的实际份额填写。</p><label>关联档案<select name="关联档案" id="iv-link"><option value="">手工登记</option>'+pool(db,k).filter(t=>t.id!==rid).map(t=>'<option value="'+esc(t.id)+'" '+(t.id===r.关联档案?"selected":"")+'>'+esc(kind(db,t)+" · "+t[nameKey(k)]+" · "+t.id)+'</option>').join("")+'</select></label><label>权益比例（%）<input name="'+ratio+'" type="number" step="any" min="0" max="100" '+(r.id&&r.关联档案&&r.生效日期&&num(r[ratio])>0?"readonly title=请通过权益变更登记新比例 ":"")+'value="'+esc(r[ratio])+'"></label>';
  }
  function checkPosition(d,f,p,v,id,date){
   if(!p||!v.关联档案)throw Error("请选择直接持有项目");
@@ -240,6 +274,7 @@ const investor=(()=>{
   if(!String(v.估值依据||"").trim())throw Error("请注明估值依据或凭证编号");
  }
  function validate(v,id){
+  if(sub===mandateSection)return checkMandate(v,id);
   if(sub===ownSection)return verifyOwn([...entries(db,record(),sub).filter(n=>n.id!==id),v]);
   if(sub==="项目持仓估值"){
    const p=resolve(db,holding,v),date=v.估值基准日;
@@ -261,8 +296,9 @@ const investor=(()=>{
   if(v.失效日期&&(!v.生效日期||v.失效日期<=v.生效日期))throw Error("失效日期须晚于生效日期");
   if(!t)return;
   if(entries(db,record(),sub).some(n=>n.id!==id&&resolve(db,sub,n)===t&&(!n.失效日期||!v.生效日期||v.生效日期<n.失效日期)&&(!v.失效日期||!n.生效日期||n.生效日期<v.失效日期)))throw Error("已有同一期间的关联，请先结束上一段持有期");
-  if(sub===child&&(t.id===rid||trace(db,t).rows.some(row=>row.t?.id===rid)))throw Error("不能形成循环投资关系");
-  if(v.关联档案)v[nameKey(sub)]=t[nameKey(sub)];
+  if(sub===child&&loops(t,v.生效日期||"",v.失效日期||"",new Set()))throw Error("不能形成循环投资关系");
+  v.关联档案=t.id;
+  v[nameKey(sub)]=t[nameKey(sub)];
  }
  document.addEventListener("change",e=>{
   if(e.target.id==="iv-link"){
@@ -414,5 +450,5 @@ const investor=(()=>{
   const html=screen(true);if(!html)return notice("请先选择一位投资人");
   download(new Blob([html],{type:"text/html;charset=utf-8"}),b.dataset.v+"-"+(rid==="sample"?"示例-":"")+day()+".html");
  });
- return {ownTrace,verifyOwn,entityKey,groupTrace,compare,resolve,hierarchy,setBranch,pages,extra,validate,screen,trace,example};
+ return {mandates,ownTrace,verifyOwn,entityKey,groupTrace,compare,resolve,hierarchy,setBranch,pages,extra,validate,screen,trace,example};
 })();

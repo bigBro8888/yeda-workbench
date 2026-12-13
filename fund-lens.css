@@ -96,3 +96,11 @@
 .fp-facts b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
 .fp-note{font-size:12px;color:#a45309;margin:4px 0 4px 38px}
 @container(max-width:620px){.fp-children{margin-left:8px;padding-left:6px}.fp-value{flex-basis:100%;margin-left:32px;justify-content:space-between}.fp-bar{position:static}.fp-children>.fp-node:before{width:6px;left:-6px}}
+
+.fl-mandate{margin-top:14px;border:1px solid #dfe7f1;border-radius:9px;overflow:auto}
+.fl-mandate .fl-head{background:#f5f8fd;padding:10px 14px}
+.fl-mandate .fl-head strong button{font-size:15px;color:#183b68;padding-left:0}
+.fl-mandate .fl-head span{color:#176b63;font-size:13px}
+.fl-mandate .fl-head small{color:#62738a}
+.fl-mandate .fl-head>button{margin-left:auto;color:#175bd1}
+.fl-mandate p{margin:12px 14px;font-size:13px;color:#4b607c}

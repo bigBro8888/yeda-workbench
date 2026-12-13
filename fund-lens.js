@@ -8,8 +8,8 @@ const fundLens=(()=>{
  const validDate=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&s<=day()&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s;
  const warnings=issues=>issues.length?'<details class="fl-warn"><summary>'+issues.length+' 项待核对，以下结果仅覆盖可识别路径</summary>'+issues.map(x=>'<p>'+esc(x)+'</p>').join("")+'</details>':"";
  function breakdown(c,demo){
-  return table(["路径及来源","上级累计权益","末层已投（万元）","穿透成本（万元）","穿透权益"],c.paths.map(x=>[
-   esc(x.names.join(" → "))+(demo?"":btn("查底稿","cloudGo",JSON.stringify([x.module,x.r.id,"基金投资情况",x.k]),"link")),
+  return table(["路径及来源","上级累计权益","末层在投成本（万元）","穿透成本（万元）","穿透权益"],c.paths.map(x=>[
+   esc(x.names.join(" → "))+(x.source?" · "+esc(x.source.code)+" · "+esc(x.source.n.登记依据):"")+(demo?"":btn("查底稿","cloudGo",JSON.stringify([x.module,x.r.id,"基金投资情况",x.k]),"link")),
    pct(x.share)+(x.estimatedCost?"（估算）":""),esc(x.amount??"—"),fmt(x.exposure),pct(x.total)+(x.approx?"（估算）":"")]));
  }
  function reverse(d,p){
@@ -29,7 +29,9 @@ const fundLens=(()=>{
   }
   const own=investor.ownTrace(d),stake=own.companies.find(x=>investor.entityKey(x.p)===investor.entityKey(p));
   const extra=stake?'<details class="fl-group"><summary>集团自有权益 '+pct(stake.total)+' · 归属成本 '+fmt(stake.exposure)+' 万元 · '+stake.paths.length+' 条路径</summary><p>仅含已登记的集团直接出资，按主体与基金比例逐层折算。</p>'+breakdown(stake,false)+warnings(own.issues)+'</details>':"";
-  return extra+(c?'<p>管理组合 · 经 '+new Set(c.paths.map(x=>x.chain[0])).size+' 支顶层自管基金、'+c.paths.length+' 条路径持有 · 穿透成本 '+fmt(c.exposure)+' 万元 · 权益 '+pct(c.total)+'</p>'+breakdown(c,false):'<p>未找到从顶层自管基金出发的有效持有路径。</p>')+warnings(result.issues);
+  const delegated=investor.mandates(d).filter(({f})=>c?.paths.some(x=>x.chain.includes(f)));
+  const remit=delegated.length?'<p class="fl-note">涉及受托管理 · '+delegated.map(({f,n})=>esc(name(f)+"（"+n.协议编号+"）")).join("、")+"。受托协议不产生集团自有权益。"+(stake?"":"未查到集团自有资金持有本企业的路径。")+"</p>":"";
+  return remit+extra+(c?'<p>管理组合 · 经 '+new Set(c.paths.map(x=>x.chain[0])).size+' 支顶层管理基金、'+c.paths.length+' 条路径持有 · 穿透成本 '+fmt(c.exposure)+' 万元 · 权益 '+pct(c.total)+'</p>'+breakdown(c,false):'<p>未找到从顶层管理基金出发的有效持有路径。</p>')+warnings(result.issues);
  }
  function comparison(d,root,demo,end,start,profit=false){
   end=validDate(end)?end:day();
@@ -42,7 +44,7 @@ const fundLens=(()=>{
   const amount=c=>c?fmt(c.exposure):"无持仓";
   const diff=changes.filter(x=>x.status!=="未变");
   return picker+
-   '<p class="fl-note">按两日有效的登记关系比较，缺少生效日期的路径不参与。成本变动不代表投资收益或现金流。'+(root?"":"各期按当日顶层自管基金计算，层级变化也会影响结果。")+'</p>'+
+   '<p class="fl-note">按两日有效的登记关系比较，缺少生效日期的路径不参与。成本变动不代表投资收益或现金流。'+(root?"":"各期按当日顶层管理基金计算，层级变化也会影响结果。")+'</p>'+
    warnings(issues)+'<p>'+changes.length+' 家企业中 '+diff.length+' 家发生变化 · 金额单位为万元</p>'+
    [...diff,...changes.filter(x=>x.status==="未变")].map(x=>'<details class="fl-group"><summary>'+esc(name(x.p))+' · '+x.status+(x.old&&x.now?'　权益 '+pct(x.old.total)+' → '+pct(x.now.total):'')+'　'+amount(x.old)+' → '+amount(x.now)+'　差额 '+(x.delta>0?"+":"")+fmt(x.delta)+'</summary>'+[[start,x.old],[end,x.now]].map(([date,c])=>'<p>'+date+' · '+(c?c.paths.length+' 条路径 · 权益 '+pct(c.total):"无持仓")+'</p>'+(c?breakdown(c,demo):"")).join("")+'</details>').join("");
  }
@@ -57,20 +59,43 @@ const fundLens=(()=>{
    warnings(issues)+'<details class="fl-group" '+(selected.length?"":"open")+'><summary>直接出资底稿 · '+selected.length+' 条</summary><p>在自管基金或参股基金的「投资人管理 → 集团出资权益」登记。组织路径用 / 分层，集团持有比例填写各级持股连乘后的比例。请勿把基金间投资重复登记为集团直接出资。</p>'+source+'</details>'+
    companies.sort((a,b)=>(b.exposure??-1)-(a.exposure??-1)).map(c=>'<details class="fl-group" data-match="'+esc([...c.projects].flatMap(p=>[p.企业全称,p.项目名称,p.统一社会信用代码]).concat(c.paths.flatMap(x=>[...x.names,x.source.code])).join(" ").toLowerCase())+'"><summary>'+esc(name(c.p))+' · '+c.paths.length+' 条路径 · 集团权益 '+pct(c.total)+' · 归属成本 '+fmt(c.exposure)+' 万元</summary>'+breakdown(c,demo)+'</details>').join("")+'<p data-empty '+(companies.length?"hidden":"")+'>此范围暂无可识别的企业持有路径。</p>';
  }
+ function mandateView(d,demo,cut,roots){
+  const mandates=investor.mandates(d,cut),funds=[...new Set(mandates.map(x=>x.f))];
+  const own=investor.ownTrace(d,cut),direct=new Set(own.selected.map(s=>s.f)),indirect=new Set();
+  if(funds.length)for(const f of direct){
+   for(const x of investor.trace(d,f,cut).rows)if(x.k==="已投子基金信息"&&x.t&&!x.warning&&x.total>0)indirect.add(x.t);
+  }
+  const link=(f,t,...parts)=>demo?esc(t):btn(t,"cloudGo",JSON.stringify([d.自管基金.includes(f)?"自管基金":"参股基金",f.id,...parts]),"link");
+  const cards=funds.map(f=>{
+   const rows=mandates.filter(x=>x.f===f).map(x=>x.n);
+   const graph=investor.trace(d,f,cut),companies=graph.companies.map(c=>name(c.p));
+   const sources=[direct.has(f)&&"直接出资",indirect.has(f)&&"间接持有"].filter(Boolean);
+   const badge=sources.length?sources.join("、"):"未查到集团出资路径";
+   const keys=[name(f),f.基金名称,...companies,...rows.flatMap(n=>[n.协议编号,n.委托方,n.受托主体,n.受托范围])];
+   return '<section class="fl-mandate" data-match="'+esc(keys.join(" ").toLowerCase())+'"><div class="fl-head"><strong>'+link(f,name(f))+'</strong><span>'+badge+'</span><small>'+(roots.includes(f)?"顶层纳入":"不单独起算")+'</small>'+
+    link(f,"协议台账","日常管理","受托管理")+'</div>'+
+    table(["协议编号","委托方","受托主体","受托范围","有效期（不含截止日）"],rows.map(n=>[esc(n.协议编号),esc(n.委托方),esc(n.受托主体),esc(n.受托范围),esc(n.生效日期)+" 至 "+esc(n.失效日期||"长期")]))+
+    '<p>底层企业 '+companies.length+' 家　'+esc(companies.join("、"))+'　'+(demo?"":btn("查看投资路径","cloudGo",JSON.stringify(["数据穿透",f.id,"投资路径",cut]),"link"))+'</p>'+warnings(graph.issues)+'</section>';
+  });
+  return '<div class="fl-head"><b>有效协议 '+mandates.length+' 份 · 受托基金 '+funds.length+' 支</b><input type="search" data-find placeholder="基金、委托方、协议或企业" aria-label="搜索受托基金"></div>'+
+   '<p class="fl-note">受托协议只决定管理范围。集团自有权益按实际登记的出资链计算。在基金详情的「日常管理 → 受托管理」维护协议。</p>'+
+   warnings(own.issues)+cards.join("")+'<p data-empty '+(cards.length?"hidden":"")+'>'+(cards.length?"没有匹配的受托基金。":"所选日期没有生效的受托协议。")+'</p>';
+ }
  function groupView(d,demo,cut,start,mode){
   if(mode==="集团自有权益"){
-   return '<div class="fl fl-all"><div class="fl-head"><b>集团自有权益 · '+(validDate(cut)?cut:"当前")+'</b><label>基准日 <input data-end type="date" max="'+day()+'" value="'+(validDate(cut)?cut:"")+'"></label><button data-all="当前">回到当前</button></div><div class="fl-nav"><button data-all="企业反查">管理组合</button><button aria-pressed="true" data-all="集团自有权益">集团自有权益</button></div><div data-equity>'+equityView(d,demo,validDate(cut)?cut:"",start||"")+'</div></div>';
+   return '<div class="fl fl-all"><div class="fl-head"><b>集团自有权益 · '+(validDate(cut)?cut:"当前")+'</b><label>基准日 <input data-end type="date" max="'+day()+'" value="'+(validDate(cut)?cut:"")+'"></label><button data-all="当前">回到当前</button></div><div class="fl-nav"><button data-all="企业反查">管理组合</button><button data-all="受托管理">受托管理</button><button aria-pressed="true" data-all="集团自有权益">集团自有权益</button></div><div data-equity>'+equityView(d,demo,validDate(cut)?cut:"",start||"")+'</div></div>';
   }
   cut=validDate(cut)?cut:"";
   const {roots,companies,issues}=investor.groupTrace(d,cut);
   const known=companies.filter(c=>c.exposure!=null),multi=companies.filter(c=>c.paths.length>1);
-  const options=["企业反查","集团自有权益","多路持有","持仓对比","收益贡献"];
+  const options=["企业反查","受托管理","集团自有权益","多路持有","持仓对比","收益贡献"];
   if(!options.includes(mode))mode=options[0];
   const head='<div class="fl fl-all"><div class="fl-head"><b>集团穿透 · '+(validDate(cut)?cut:"当前")+'</b><label>基准日 <input data-end type="date" max="'+day()+'" value="'+cut+'"></label><button data-all="当前">回到当前</button></div>'+
-   '<div class="fl-kpi">'+[["顶层自管基金",roots.length],["底层企业",companies.length],["多路持有",multi.length],["已知成本 · 万元",known.length?fmt(known.reduce((s,c)=>s+c.exposure,0)):"—"]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join("")+'</div>'+
-   '<p class="fl-note">从顶层自管基金出发，下级自管基金不再单独起算。参股基金只计入关联路径。按统一社会信用代码归并，缺失时按项目编号区分。'+known.length+' / '+companies.length+' 家成本完整。'+(companies.some(c=>c.paths.some(x=>x.estimatedCost))?"含实缴比例估算。":"")+'此处为管理组合口径，不代表集团自有资金权益。</p>'+
+   '<div class="fl-kpi">'+[["顶层管理基金",roots.length],["底层企业",companies.length],["多路持有",multi.length],["已知成本 · 万元",known.length?fmt(known.reduce((s,c)=>s+c.exposure,0)):"—"]].map(([k,v])=>'<div>'+k+'<strong>'+v+'</strong></div>').join("")+'</div>'+
+   '<p class="fl-note">从自管基金和有效受托基金出发，已在下级的基金不重复起算。按统一社会信用代码归并，缺失时按项目编号区分。'+known.length+' / '+companies.length+' 家成本完整。'+(companies.some(c=>c.paths.some(x=>x.estimatedCost))?"含实缴比例估算。":"")+'此处为管理组合口径，不代表集团自有资金权益。</p>'+
    '<details><summary>查看纳入的顶层基金</summary>'+roots.map(f=>demo?esc(name(f)):btn(name(f),"cloudGo",JSON.stringify(["数据穿透",f.id,"投资路径",cut]),"link")).join("　")+'</details>'+
    '<div class="fl-nav">'+options.map(m=>'<button data-all="'+m+'" aria-pressed="'+(m===mode)+'">'+m+'</button>').join("")+'</div>';
+  if(mode==="受托管理")return head+mandateView(d,demo,cut,roots)+"</div>";
   if(periodMode(mode))return head+comparison(d,null,demo,cut,start,mode==="收益贡献")+'</div>';
   const list=mode==="多路持有"?multi:companies;
   return head+warnings(issues)+'<div class="fl-head"><input type="search" data-find placeholder="企业、信用代码或基金名称" aria-label="搜索持有路径"></div>'+

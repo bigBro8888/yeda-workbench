@@ -41,7 +41,14 @@ const quarterTrack=(()=>{
    else if(!r&&doc)issue="有定期报告，缺少估值";
    else if(!r&&!t&&projects.length>1)issue="同一企业有多份档案，请指定报送主体";
    const ready=!!r&&!issue,status=issue?"待核对":ready?t?"已入账":"已有底稿":t?.status||"未下发";
-   return {kind,projects,paths,p,t,r,matches,records,issue,ready,status,
+   let previous="";
+   if(org&&!ready){
+    const older=projects.flatMap(r=>db.notes[r.id]?.财务情况||[]).filter(s=>s.报表类型==="季度报表")
+     .map(row=>({row,date:quarterly.index(row.年度+"年"+row.期间)})).filter(s=>s.date!=null&&s.date<i);
+    const last=older.sort((a,b)=>b.date-a.date).find(({date,row})=>older.filter(s=>s.date===date).length===1&&row.币种==="人民币"&&fields.every(k=>M.val(row[k])!=null));
+    previous=last?M.label(last.date):"无可比档案";
+   }
+   return {kind,projects,paths,p,t,r,matches,records,issue,ready,status,previous,
     overdue:!ready&&t&&["待填报","已退回"].includes(status)&&t.due<day(),
     amount:ready?M.val(r[fields[0]]):null,profit:org&&ready?M.val(r[fields[1]]):null};
   }
@@ -56,7 +63,7 @@ const quarterTrack=(()=>{
  }
  function badgeFor(x){
   const flag=x.overdue||x.issue||!x.ready;
-  return badge(x.overdue?x.status+" · 逾期":x.status,flag)+(x.issue?'<small>'+esc(x.issue)+'</small>':"");
+  return badge(x.overdue?x.status+" · 逾期":x.status,flag)+(x.issue?'<small>'+esc(x.issue)+'</small>':"")+(x.previous?'<small>上次完整底稿 · '+esc(x.previous)+'</small>':"");
  }
  function trace(x){
   const paths=x.paths.map(r=>esc(r.names.join(" › ")));
@@ -122,11 +129,19 @@ const quarterTrack=(()=>{
    (rows.length?table(["企业","来源","事项","状态","责任人","期限","操作"],rows):badge("当前无未销号事项"))+
    '<h3>季末快照 · '+m.cut+'</h3>'+(m.historical.length?table(["企业","风险事项","季末进度","季末责任人"],m.historical.map(x=>[esc(x.name),esc(x.text),esc(x.status),esc(x.owner||"待分派")])):note("该季末无已登记未销号事项。"))+checks(m);
  }
+ function gaps(m){
+  const missing=m.firms.filter(x=>!x.ready);
+  if(!missing.length)return "";
+  const paths=missing.flatMap(x=>x.paths),cost=M.total(paths,"exposure");
+  return '<p>经营合计未覆盖 '+missing.length+' 家企业，涉及 '+paths.length+' 条路径。对应穿透成本 '+num(cost)+' 万元。'+
+   (paths.some(p=>p.estimatedCost)?"部分路径按实缴比例估算。":"")+'成本仅说明覆盖范围，未使用历史金额填补缺报。</p>'+
+   table(["未纳入企业","本季情况","上次完整底稿","穿透成本（万元）"],missing.map(x=>[esc(M.name(x.p)),esc(x.issue||x.status),esc(x.previous),num(M.total(x.paths,"exposure"))]));
+ }
  function paper(m){
   const name=M.name(m.root);
   const body=quarterly.cover("基金季度跟踪简报",{基金名称:name},m.q,showingDemo,"内部复核稿")+
    '<h2>报送覆盖与经营表现</h2><p>截至 '+m.cut+'，穿透至 '+m.firms.length+' 家企业、'+m.funds.length+' 支下级基金。编制时可核对 '+m.ready.length+' 家企业，合计本年累计营收 '+num(m.sales)+' 万元、净利润 '+num(m.profit)+' 万元。按企业全额统计，不按持股比例折算，不代表基金收益。</p>'+
-   (m.issues.length?'<p>持仓复核　'+m.issues.map(esc).join("、")+'</p>':"")+
+   gaps(m)+(m.issues.length?'<p>持仓复核　'+m.issues.map(esc).join("、")+'</p>':"")+
    [["底层企业经营数据",m.firms,true],["下级基金净资产",m.funds,false]].map(([k,rows,org])=>'<h2>'+k+'</h2>'+(rows.length?table(["主体","路径数","状态",org?"累计营收":"期末净资产",...(org?["净利润"]:[]),"依据"],rows.map(x=>[esc(M.name(x.p)),x.paths.length,esc(x.status),num(x.amount),...(org?[num(x.profit)]:[]),esc(x.issue||x.t?.id||x.r?.id||"待补")])):"<p>当季无有效持仓。</p>")).join("")+
    '<h2>风险与后续安排</h2><p>季末未销号 '+m.historical.length+' 项，编制日未销号 '+m.live.length+' 项。尚需跟进 '+[...m.firms,...m.funds].filter(x=>!x.ready).length+' 个报送主体。各层基金净资产不加总，未审核或有冲突的底稿不计入经营合计。</p>'+
    (m.live.length?table(["企业","事项","责任人","当前进度"],m.live.map(x=>[esc(x.name),esc(x.text),esc(x.owner||"待分派"),esc(x.status)])):"");
@@ -204,8 +219,8 @@ const quarterTrack=(()=>{
  }
  function appendix(a,q){
   const m=groupData(a,q);
-  return '<h2>五、底层企业季度经营情况</h2><p>当前可核对 '+m.ready.length+' / '+m.firms.length+' 家企业。本年累计营收 '+num(m.sales)+' 万元，净利润 '+num(m.profit)+' 万元。采用企业全额口径，未按持有比例折算，不计入基金净损益。缺报及冲突数据不作零值处理。</p>'+
+  return '<h2>五、底层企业季度经营情况</h2><p>当前可核对 '+m.ready.length+' / '+m.firms.length+' 家企业。本年累计营收 '+num(m.sales)+' 万元，净利润 '+num(m.profit)+' 万元。采用企业全额口径，未按持有比例折算，不计入基金净损益。缺报及冲突数据不作零值处理。</p>'+gaps(m)+
     (m.firms.length?table(["企业","本期状态","营业收入","净利润","报送任务或底稿"],m.firms.map(x=>[esc(M.name(x.p)),esc(x.status),num(x.amount),num(x.profit),esc(x.issue||x.t?.id||x.r?.id||"待补")])):"");
  }
- return {periods,model,view,tabs,dashboard,appendix};
+ return {periods,model,view,tabs,dashboard,appendix,groupData,gaps};
 })();

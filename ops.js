@@ -110,7 +110,7 @@ const ops=(()=>{
  }
  function build(period){
   const fs=allFunds(),ps=db.直投项目管理;
-  const qs=M.periods(db,fs,day()).map(M.label);
+  const qs=quarterTrack.periods().map(M.label);
   const q=qs.includes(period)?period:qs[0],idx=quarterly.index(q),cut=fundReturns.end(idx),year=q.slice(0,4);
   const a=M.portfolio(db,fs,idx),xs=ps.map(p=>dataAt(p,q)),active=xs.filter(x=>x.p.首次出资日期&&x.p.首次出资日期<=cut);
   return {q,qs,idx,year,cut,fs,ps,a,xs,active,tab:where(),s:state};

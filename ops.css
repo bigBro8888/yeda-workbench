@@ -113,3 +113,17 @@
 .op-grants details{margin-left:14px}
 #dialogForm .op-grants label{display:flex;gap:8px;align-items:center;line-height:1.6}
 #dialogForm .op-grants input{width:16px;height:16px;flex:none}
+.oc-filters{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.oc-filters button{padding:7px 12px;color:#4a607e;background:#f4f7fb;border-color:transparent}
+.oc-filters button.active{background:#e4efff;color:#0f52b8;border-color:#c8dffa;font-weight:600}
+.oc-list td small{display:block;color:#637692;margin-top:4px}
+.oc-list td:nth-child(2){max-width:330px;white-space:normal}
+.oc-list td:last-child .link{padding:5px 7px}
+.oc-history{margin-top:16px;padding:14px;background:#f5f8fc;border-radius:8px}
+.oc-history details{padding:10px 0}
+.oc-history summary{cursor:pointer;color:#1f4a83}
+@media(max-width:740px){
+ .oc-list td:nth-child(2){max-width:none}
+ .oc-list td small{display:inline;margin-left:6px}
+ .oc-filters button{padding:6px 8px}
+}

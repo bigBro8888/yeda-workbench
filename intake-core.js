@@ -662,6 +662,10 @@ const intakeCore=(()=>{
    delete t.reason;delete t.corrections;
    t.files=b.files||[];
    const submission={date:today,actor,values:t.values,files:t.files};
+   if(b.recognition!=null){
+    const reader=typeof module!=="undefined"&&module.exports?require("./intake-reader.js"):intakeReader;
+    submission.recognition=reader.record(b.recognition,t.files,t.values,fields(t.kind));
+   }
    if(b.flows!==undefined){
     check(writer,"仅内部成员可附流水");
     submission.flows=projectFlows(db,t,b.flows,today);

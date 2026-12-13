@@ -102,21 +102,40 @@ const enterpriseDesk=(()=>{
   const input=$("#ed-source"),file=input.files[0],status=$("#ed-status");
   if(!file?.size||file.size>8388608||!/\.(pdf|docx|txt|xlsx)$/i.test(file.name))throw Error("请选择 8 MB 以内的 PDF、DOCX、TXT 或 XLSX");
   status.textContent="正在本机提取…";
-  const text=await extractText(file);
+  const text=await extractText(file,undefined,"\f");
   if(!input.isConnected||!$("#modal").open||file!==input.files[0])return;
   if(!text.trim())throw Error("未提取到正文，请核对原件");
   const hit=[p.企业全称,p.统一社会信用代码].some(x=>x&&text.replace(/\s/g,"").includes(x));
   if(!hit)throw Error("原件未识别到该企业全称或信用代码，未并入报告");
-  const excerpts=text.split(/[\n。；]+/).map(s=>s.trim()).filter(s=>/股东|注册资本|实缴|融资|营收|营业收入|负债|净利润|担保|诉讼|失信|质押|逾期|仲裁|处罚|违约|冻结/.test(s));
-  const appendix='<h2>材料摘录</h2><p>'+esc(file.name)+' · 共 '+excerpts.length+' 条关键词命中，最多展示前 20 条，每条限 240 字。命中不代表风险成立。</p>'+excerpts.slice(0,20).map(x=>'<p>'+esc(x.slice(0,240))+'</p>').join("");
+  const excerpts=text.split("\f").flatMap((page,i)=>page.split(/\r?\n/).flatMap((line,j)=>line.split(/[。；]+/).map(s=>({s:s.trim(),pos:(/\.pdf$/i.test(file.name)?"第 "+(i+1)+" 页 · ":"")+"提取行 "+(j+1)})))).filter(({s})=>/股东|注册资本|实缴|融资|营收|营业收入|负债|净利润|担保|诉讼|失信|质押|逾期|仲裁|处罚|违约|冻结/.test(s));
+  const appendix='<h2>材料摘录</h2><p>'+esc(file.name)+' · 共 '+excerpts.length+' 条关键词命中，最多展示前 20 条，每条限 240 字。命中不代表风险成立。</p>'+excerpts.slice(0,20).map(x=>'<p>'+esc(x.pos+"　"+x.s.slice(0,240))+'</p>').join("");
   $("#ed-paper").innerHTML=paper(p,appendix);
   status.textContent="已匹配企业，提取 "+excerpts.length+" 条，请核对上下文后下载。";
  }
  let queue=[],batchToken=0;
  const openTasks=()=> (db.settings.intake||[]).filter(t=>["待填报","已退回"].includes(t.status));
+ async function sample(){
+  if(!showingDemo||team||!writable())return;
+  const t=openTasks().find(x=>x.kind==="企业"&&x.status==="待填报"&&!x.values);
+  if(!t)throw Error("目前没有空白的企业报送任务，请先创建任务");
+  const picker=$("#ed-files");if(!picker||picker.disabled)return;
+  await loadLocalScript("zip.min.js");
+  const zip=new JSZip(),ns="http://schemas.openxmlformats.org/",rel=ns+"officeDocument/2006/relationships";
+  const link=(kind,path)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+kind+'" Target="'+path+'"/></Relationships>';
+  zip.file("[Content_Types].xml",'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>');
+  zip.file("_rels/.rels",link("officeDocument","xl/workbook.xml"));
+  zip.file("xl/_rels/workbook.xml.rels",link("worksheet","worksheets/sheet1.xml"));
+  const main=ns+"spreadsheetml/2006/main";
+  zip.file("xl/workbook.xml",'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="季度财报" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  const rows=[[t.name],[t.period+"　演示财报"],["金额单位：千元"],["本年累计营业收入",12800],["本年累计净利润",860],["总资产",34700],["总负债",12900],["从业人数",206]];
+  const body=rows.map(([key,val],i)=>'<row r="'+(i+1)+'"><c r="A'+(i+1)+'" t="inlineStr"><is><t>'+esc(key)+'</t></is></c>'+(val==null?"":'<c r="B'+(i+1)+'"><v>'+val+'</v></c>')+'</row>').join("");
+  zip.file("xl/worksheets/sheet1.xml",'<worksheet xmlns="'+main+'"><cols><col min="1" max="1" width="40" customWidth="1"/></cols><sheetData>'+body+'</sheetData></worksheet>');
+  const blob=await zip.generateAsync({type:"blob"});
+  if(picker.isConnected&&!picker.disabled)await loadFiles([new File([blob],t.period+"-季度财报示例.xlsx")]);
+ }
  function batch(){
   if(!writable())return notice("仅有填报权限的成员可导入");
-  modal("批量识别财报",'<div class="sd"><p>每份材料对应一个待填报或退回的季度任务。选择含主体全称及季度的原件，逐份确认后带入表单。已有数字保留，提交审核前请核对原件。</p><div class="sd-bar"><input id="ed-files" type="file" multiple accept=".pdf,.xlsx,.png,.jpg,.jpeg">'+b("清空队列","clear")+'</div><p id="ed-progress" role="status"></p><div id="ed-fileset"></div><details><summary>可填报任务 · '+openTasks().length+' 项</summary>'+table(["主体","季度","状态"],openTasks().map(t=>[esc(t.name),esc(t.period),esc(t.status)]))+'</details><p class="sd-note">一次最多 12 份，每份不超过 8 MB。识别在本机完成，队列保留到清空或刷新。提交时将原件随表单交给原有审核流程。</p></div>');
+  modal("批量识别财报",'<div class="sd"><p>每份材料对应一个待填报或退回的季度任务。选择含主体全称及季度的原件，逐份确认后带入表单。已有数字保留，提交审核前请核对原件。</p><div class="sd-bar"><input id="ed-files" type="file" multiple accept=".pdf,.xlsx,.png,.jpg,.jpeg">'+(showingDemo&&!team?b("载入演示财报","sample"):"")+b("清空队列","clear")+'</div><p id="ed-progress" role="status"></p><div id="ed-fileset"></div><details><summary>可填报任务 · '+openTasks().length+' 项</summary>'+table(["主体","季度","状态"],openTasks().map(t=>[esc(t.name),esc(t.period),esc(t.status)]))+'</details><p class="sd-note">一次最多 12 份，每份不超过 8 MB。识别在本机完成，队列保留到清空或刷新。提交时将原件随表单交给原有审核流程。</p></div>');
   $("#ed-files").onchange=e=>loadFiles([...e.target.files]);
   drawQueue();
  }
@@ -132,7 +151,7 @@ const enterpriseDesk=(()=>{
    (x.warnings||[]).map(s=>'<p class="sd-low">'+esc(s)+'</p>').join("")+
    (t&&items.length&&!duplicated?table(["选取","字段","原值","识别值（万元或人）","原件位置"],items.map((item,j)=>{
     const old=t.values?.[item.key],skip=old!=null&&old!=="";
-    return [skip?"保留已填值":'<input aria-label="'+esc(item.key)+'" type="checkbox" data-index="'+j+'" '+(item.periodKnown?"checked":"")+'>',esc(item.key),esc(old??"—"),esc(item.value),esc(item.source)];
+    return [skip?"保留已填值":'<input aria-label="'+esc(item.key)+'" type="checkbox" data-index="'+j+'" '+(item.periodKnown&&!item.deSpaced?"checked":"")+'>',esc(item.key),esc(old??"—"),(item.deSpaced?esc(item.raw)+" → ":"")+esc(item.value),esc(item.source)+(item.deSpaced?" · 请核对数字间隔":"")];
    }))+b("带入填报表","use",i,"primary"):"")+'</article>';
   }).join("");
  }
@@ -146,7 +165,7 @@ const enterpriseDesk=(()=>{
    const row={file};
    try{
     if(!file.size||file.size>8388608||!/\.(xlsx|pdf|png|jpe?g)$/i.test(file.name))throw Error("文件类型或大小不符合要求");
-    const sheets=/\.xlsx$/i.test(file.name)?await readWorkbookRows(file,true):intakeReader.asText(await extractText(file));
+    const sheets=await intakeReader.readFile(file);
     const text=sheets.map(s=>s.name+"\n"+s.rows.map(x=>x.cells.join(" ")).join("\n")).join("\n").replace(/\s/g,"");
     const periods=intakeReader.periods(text);
     if(periods.size!==1)throw Error("需有且仅有一个季度，请按季度拆分");
@@ -170,10 +189,7 @@ const enterpriseDesk=(()=>{
   await intakeDesk.openForm(task.id);
   const file=$("#intakeEvidence"),transfer=new DataTransfer();
   transfer.items.add(x.file);file.files=transfer.files;
-  for(const {key,value} of selected){
-   const input=file.form.elements.namedItem(key);
-   if(input&&input.value==="")input.value=String(value);
-  }
+  intakeReader.applyBatch(file,selected);
   file.closest("label").after(Object.assign(document.createElement("p"),{textContent:"已带入原件和所选字段，确认无误后再提交。"}));
   $("#dialogForm footer").insertAdjacentHTML("afterbegin",b("返回识别队列","batch","","link"));
  }
@@ -196,6 +212,7 @@ const enterpriseDesk=(()=>{
    if(op==="parse"&&p)return await parse(p);
    if(op==="download"&&p)return strategyDesk.saveHtml($("#ed-paper .qr"),name(p)+"-尽职调查报告");
    if(op==="batch")return batch();
+   if(op==="sample")return await sample();
    if(op==="clear"){queue=[];batchToken++;return batch()}
    if(op==="drop"){queue.splice(+id,1);return drawQueue()}
    if(op==="use")return await fill(but,+id);

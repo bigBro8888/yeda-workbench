@@ -8,7 +8,7 @@ async function loadLocalScript(name) {
  }));
  return scriptLoads.get(name);
 }
-async function extractText(file,progress=()=>{},pageBreak="\n") {
+async function extractText(file,progress=()=>{},pageBreak="\n",onScan=()=>{}) {
  if(!file?.size)throw Error("请选择文件");
  if(file.size>300*1024*1024)throw Error("单个文件最大 300 MB");
  const kind=file.name.split(".").pop().toUpperCase();
@@ -43,7 +43,7 @@ async function extractText(file,progress=()=>{},pageBreak="\n") {
     const unit=page.getViewport({scale:1}),vp=page.getViewport({scale:Math.min(2.25,2400/Math.max(unit.width,unit.height))});
     const canvas=document.createElement("canvas");canvas.width=Math.ceil(vp.width);canvas.height=Math.ceil(vp.height);
     await page.render({canvasContext:canvas.getContext("2d"),viewport:vp}).promise;
-    text=await ocr(canvas);canvas.width=canvas.height=0;
+    onScan(i);text=await ocr(canvas);canvas.width=canvas.height=0;
    }
    pages.push(text);page.cleanup();
   }

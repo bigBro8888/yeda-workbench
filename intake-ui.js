@@ -108,6 +108,45 @@ const intakeDesk=(()=>{
   return '<p>项目流水 · 投资付款 '+totals[0]+'，退出回款 '+totals[1]+'，现金分红 '+totals[2]+'，净流入 '+totals[3]+' 万元</p>'+
    table(["企业","信用代码","日期","类型","金额（万元）","凭证编号"],rows.map(x=>[esc(x.name),esc(x.code||"—"),esc(x.date),esc(x.type),esc(x.amount),esc(x.ref||"来源机构保留")]));
  }
+ async function compareOriginal(fileId,trigger){
+  const task=tasks().find(t=>t.submissions?.some(v=>v.recognition?.file===fileId));
+  const submission=task?.submissions.find(v=>v.recognition?.file===fileId);
+  const target=trigger.closest(".read-audit").querySelector(".read-result");
+  if(!submission||scopedReader())throw Error("当前无可查阅的原件");
+  const trace=submission.recognition;
+  target.textContent="正在核对原件摘要…";
+  try{
+   const file=await fileStore("readonly",s=>s.get(fileId));
+   if(!file||await digestOriginal(file)!==trace.sha256)throw Error("原件缺失或内容已变化");
+   const sheets=await intakeReader.readFile(file,msg=>target.textContent=msg);
+   if(!target.isConnected)return;
+   const scans=new Map();let matched=0;
+   const rows=trace.fields.map(x=>{
+    const unit=x.manualUnit?x.unit:"";
+    if(!scans.has(unit))scans.set(unit,intakeReader.scan(sheets,task.kind,task.period,unit));
+    const hit=scans.get(unit).items.find(r=>r.key===x.key&&r.source===x.source);
+    const same=hit&&hit.raw===x.raw&&hit.unit===x.unit&&hit.value===x.initial;
+    if(same)matched++;
+    return [esc(x.key),esc(hit?.excerpt||"请下载原件核对"),same?"一致":'<span class="read-reason">需人工核对</span>'];
+   });
+   target.innerHTML='<p>原件摘要一致　·　重新识别与首次回填一致 '+matched+' / '+rows.length+' 项。请另行复核人工修订依据。</p>'+
+    table(["填报项","原件所在行（节选）","复读结果"],rows);
+  }catch(err){target.textContent="无法复核 · "+err.message}
+ }
+ function recognition(v){
+  const trace=v.recognition;if(!trace)return "";
+  const changes=trace.fields.filter(x=>x.reason).length;
+  const rows=trace.fields.map(x=>[
+   esc(x.key),esc(x.source)+(x.periodKnown?"":"<br>期间由填报人确认"),
+   esc(x.raw)+(/(亿元|万元|千元|元|人)$/.test(x.raw)?"":" "+esc(x.unit))+(x.manualUnit?"<br>手选单位":"")+(x.deSpaced?"<br>已核对数字间隔":""),
+   esc(x.initial),esc(x.final??"留空"),x.reason?'<span class="read-reason">'+esc(x.reason)+'</span>':"一致"
+  ]);
+  return '<div class="read-audit"><strong>原件回填 · '+rows.length+' 项　人工修订 '+changes+' 项</strong>'+
+   '<p>填报人 '+esc(v.actor)+"　"+esc(v.date)+'　·　识别值和报送值以万元或人计</p>'+
+   table(["填报项","原件位置","原文数字","识别值","报送值","修订依据"],rows)+
+   '<small>原件 SHA-256　'+esc(trace.sha256)+'</small>'+
+   button("对照原件所在行","recheck",trace.file)+'<div class="read-result" role="status"></div></div>';
+ }
  function versions(t){
   const list=t.submissions||[];
   return list.map((v,i)=>{
@@ -115,7 +154,7 @@ const intakeDesk=(()=>{
    const changed=old?[...new Set([...Object.keys(old),...Object.keys(v.values)])].filter(k=>String(old[k]??"")!==String(v.values[k]??"")):[];
    const files=v.files.map(f=>btn("下载原件 · "+f.name,"download",f.id,"link")).join("")||"未附原件";
    const diff=old?(changed.length?table(["修订项","上次","本次"],changed.map(k=>[esc(indicatorDesk.name(t,k)),esc(old[k]??"—"),esc(v.values[k]??"—")])):"填报值未变化"):"";
-   return '<details '+(i===list.length-1?'open':'')+'><summary>'+esc(["第 "+(i+1)+" 版",v.date,v.actor,v.reason?"已退回":v.approved?"已入账":"待审核"].filter(Boolean).join(" · "))+'</summary><p>'+files+'</p>'+positionReview.version(t,v)+(v.flows?flowTable(v.flows):'')+diff+
+   return '<details '+(i===list.length-1?'open':'')+'><summary>'+esc(["第 "+(i+1)+" 版",v.date,v.actor,v.reason?"已退回":v.approved?"已入账":"待审核"].filter(Boolean).join(" · "))+'</summary><p>'+files+'</p>'+recognition(v)+positionReview.version(t,v)+(v.flows?flowTable(v.flows):'')+diff+
     indicatorDesk.comments(t,v.corrections)+(v.reason?'<p>'+esc((v.reviewer||"审核人")+" 退回 · "+v.reason)+'</p>':"")+
     (i<list.length-1?table(["历史填报项","原值"],Object.entries(v.values).map(([k,x])=>[esc(indicatorDesk.name(t,k)),esc(x)])):"")+'</details>';
   }).reverse().join("");
@@ -274,7 +313,8 @@ const intakeDesk=(()=>{
   if(!confirm("来源 "+peer+" · "+info.source+"（"+info.first+" 至 "+info.last+"）"+"估值"+(info.positions?"及季度持仓明细":"")+(info.flows?"及项目流水":"")+"\n接收至 "+name+"\n确认基金对应并开启每小时同步？"))return;
   await exchange({action:"subscribe",peer,remote,fund,...info});return links("已订阅，可立即同步或等待下次检查。");
  }
- async function action(a,id){
+ async function action(a,id,trigger){
+  if(a==="recheck")return compareOriginal(id,trigger);
   if(["links","linkHistory","linkGrant","linkSubscribe","linkSync","linkStop"].includes(a))return linkAction(a,id);
   if(a==="resolve")return resolve(id);
   if(a==="riskAssign")return mutation({action:a,id,owner:val("owner"),due:val("deadline"),reason:val("instruction")});
@@ -334,7 +374,8 @@ const intakeDesk=(()=>{
    intakeReader.mount($("#intakeEvidence"),t);return;
   }
   if(a==="submit"){
-   const file=$("#intakeEvidence").files[0],body={action:a,id,values:Object.fromEntries(new FormData($("#dialogForm")))};
+   const input=$("#intakeEvidence"),file=input.files[0],body={action:a,id,values:Object.fromEntries(new FormData($("#dialogForm")))};
+   body.recognition=await intakeReader.capture(input);
    const flows=[...document.querySelectorAll("#in-flowRows [data-flow-row]")].map(row=>Object.fromEntries([...row.querySelectorAll("[data-f]")].map(el=>[el.dataset.f,el.value])));
    if(flows.length){intakeCore.projectFlows(db,t,flows,day());body.flows=flows}
    body.attachPositions=!!$("#in-positions")?.checked;
@@ -345,10 +386,18 @@ const intakeDesk=(()=>{
    intakeCore.taskValues(t,body.values);
    if(!file)return mutation(body);
    const upload=await intakeCore.evidence(file);
+   if(!input.isConnected||input.files[0]!==file)throw Error("原件已更换，请重新提交");
    if(team)return mutation({...body,upload});
-   const key=uid();
+   const key=uid(),meta={id:key,name:file.name,size:file.size};
+   if(body.recognition)meta.sha256=body.recognition.sha256;
    await fileStore("readwrite",s=>s.put(file,key));
-   return mutation({...body,files:[{id:key,name:file.name,size:file.size}]});
+   try{return await mutation({...body,files:[meta]})}
+   catch(error){if(!db.settings.intake?.some(x=>x.files?.some(f=>f.id===key)))await fileStore("readwrite",s=>s.delete(key));throw error}
+  }
+  if(a==="approve"&&!team&&t.submissions?.at(-1)?.recognition){
+   const trace=t.submissions.at(-1).recognition;
+   const file=await fileStore("readonly",s=>s.get(trace.file));
+   if(!file||await digestOriginal(file)!==trace.sha256)throw Error("报送原件缺失或已变化，请退回补正");
   }
   if(a==="cancel"&&!confirm("确认取消任务并使链接失效？"))return;
   return mutation({action:a,id,...(a==="approve"&&$("#pr-opinion")?{positionReview:$("#pr-opinion").value}:{}),...(a==="reject"?{reason:val("reason"),corrections:indicatorDesk.corrections()}:{})});
@@ -356,7 +405,7 @@ const intakeDesk=(()=>{
  document.addEventListener("click",async e=>{
   const el=e.target.closest('[data-a^="inbox-"]');if(!el||el.disabled)return;
   el.disabled=true;
-  try{await action(el.dataset.a.slice(6),el.dataset.v)}catch(err){showFailure(err)}finally{el.disabled=false}
+  try{await action(el.dataset.a.slice(6),el.dataset.v,el)}catch(err){showFailure(err)}finally{el.disabled=false}
  });
  document.addEventListener("change",e=>{
   if(e.target.id==="risk-fund")navigate("投后管理",e.target.value,"组合风险");

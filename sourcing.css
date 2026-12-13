@@ -1,0 +1,29 @@
+.src-tabs,.src-filters,.src-head,.src-head>div:last-child,.src-parent{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.src-tabs{border-bottom:1px solid #d6e0ec;margin-bottom:18px;gap:24px}
+.src-parent select{font:inherit;padding:7px 10px;margin-left:6px;border:1px solid #d6e0ec;background:white;color:#294466;border-radius:6px}
+.src-tabs button,.src-filters button{border:0;background:none;color:#495e78;box-shadow:none}
+.src-tabs button{padding:10px 2px 12px;border-radius:0;border-bottom:3px solid transparent;font-size:15px}
+.src-tabs button.selected{color:#175aca;border-bottom-color:#1965e6;font-weight:650}
+.src-filters button.selected,.src-filters button:hover,.src-tabs button:hover{color:#145ac6;background:#eaf2ff}
+.src-head,.src-parent{justify-content:space-between;margin:0 0 16px}
+.src-head h1{font-size:22px;margin:0}
+.src-head p,.src-form p{margin:6px 0;color:#526883;font-size:13px}
+.src-filters{margin:0 0 16px;gap:5px}
+.sourcing td{vertical-align:middle}
+.src-name{max-width:340px;white-space:normal}
+.src-name button.link{padding:0;white-space:normal;text-align:left;overflow-wrap:anywhere;font-weight:600}
+.sourcing small,.src-form small{display:block;font-size:12px;margin-top:5px;color:#657a94}
+.src-state{font-size:12px;padding:4px 9px;display:inline-block;border-radius:4px;color:#245ca6;background:#edf4ff}
+.src-state:is([data-status=待查重],[data-status=待补充]){color:#915205;background:#fff3df}
+.src-state:is([data-status=已入选],[data-status=已转储备],[data-status=有意跟进]){color:#08765e;background:#e2f6ef}
+.src-state:is([data-status=已关闭],[data-status=未入选],[data-status=暂不跟进]){color:#596a7d;background:#edf0f5}
+#dialogForm .src-form{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#dialogForm .src-form label:not([hidden]){display:grid;gap:5px;font-size:13px;color:#344c69}
+#dialogForm .src-form label:has(input[type=checkbox]){display:flex;align-items:center}
+#dialogForm .src-form :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0}
+#dialogForm .src-form [hidden]{display:none}
+.src-summary{background:#f4f8fd;padding:14px;border-left:3px solid #316fcb;line-height:1.6;overflow-wrap:anywhere}
+.src-form ol{padding-left:18px;margin:0}
+.src-form li{padding:6px 0}
+.src-form summary{color:#245ca6;cursor:pointer}
+@media(max-width:760px){.src-tabs{gap:10px}.src-tabs button{font-size:13px}.src-name{max-width:100%}.src-parent select{max-width:62vw}.src-head p{line-height:1.6}.src-filters button{font-size:12px;padding:6px}}

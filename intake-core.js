@@ -453,6 +453,7 @@ const intakeCore=(()=>{
   if(v.flows?.length)check(JSON.stringify(projectFlows(db,t,v.flows,today))===JSON.stringify(v.flows),"流水关联档案已变化，请退回核实");
  }
  function apply(db,b,user,today,id){
+  if(b.action.startsWith("source"))return (typeof module!=="undefined"&&module.exports?require("./sourcing-core.js"):sourcingCore).apply(db,b,user,today,id);
   if(b.action==="indicatorSave")return configure(db,b,user,today,id);
   if(["salesRule","salesTick"].includes(b.action))return salesAction(db,b,user,today,id);
   if(["stageFieldSave","stageFieldToggle"].includes(b.action)){

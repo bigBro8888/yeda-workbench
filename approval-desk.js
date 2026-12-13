@@ -379,7 +379,8 @@ const approvalDesk=(()=>{
   if(accept&&job.route?.advanceFrom){
    const p=db.直投项目管理.find(x=>x.id===job.objectId),from=job.route.advanceFrom;
    if(p?.项目状态===from&&flowOrder().indexOf(from)+1===flowOrder().indexOf(job.sub)){
-    p.项目状态=job.sub;job.advanceResult=from+" → "+job.sub;
+    const before={直投项目管理:[{...p},...db.直投项目管理.filter(x=>x.id!==p.id)]};
+    p.项目状态=job.sub;dealCore.capture(before,db,who,day());job.advanceResult=from+" → "+job.sub;
    }else job.advanceResult="阶段或流程已变，未自动推进，请核对";
   }
   job.reviewer=who;return true;

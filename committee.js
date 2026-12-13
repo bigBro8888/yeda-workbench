@@ -165,9 +165,17 @@ const committee=(()=>{
   const n=db.notes[m.project]??={};
   (n.变更记录??=[]).unshift({操作:"决议执行 · "+label,填写人:by,填写时间:today});
  }
+ const rules=["固定票数","过半数","三分之二","全票"];
+ const simulation=["模拟委员甲","模拟委员乙","模拟委员丙","模拟委员丁"];
+ function tally(m){
+  const recused=m.recusals?.length||0,eligible=m.members.length-recused;
+  const policy=m.rule||rules[0],yes=m.votes.filter(v=>v.choice==="同意").length;
+  const needed=policy==="过半数"?Math.floor(eligible/2)+1:policy==="三分之二"?Math.ceil(eligible*2/3):policy==="全票"?eligible:m.threshold;
+  return {policy,eligible,recused,yes,needed,quorum:m.quorum||1,insufficient:eligible<(m.quorum||1)||eligible<needed}
+ }
  function apply(db,b,user,today,id){
   if(b.action.startsWith("dd"))return diligence(db,b,user,today,id);
-  const meetings=db.settings.committees??=[],who=user.name;
+  const meetings=db.settings.committees??=[],who=user.local&&b.action==="vote"&&simulation.includes(b.as)?b.as:user.name;
   const check=(ok,msg)=>{if(!ok)throw Error(msg)};
   const text=(v,max=2000)=>typeof v==="string"&&v.trim()&&v.length<=max;
   let m=b.action==="convene"?null:meetings.find(x=>x.id===b.id);
@@ -180,11 +188,17 @@ const committee=(()=>{
    check(!meetings.some(x=>x.project===r.id&&x.status==="表决中"),"项目已有会议在表决");
    check(text(b.subject,120)&&text(b.memo)&&text(b.place,160),"请填写议题、地点和决策依据");
    check(/^\d{4}-\d\d-\d\d$/.test(b.date)&&new Date(b.date).toISOString().slice(0,10)===b.date&&b.date>=today,"请检查会议日期");
-   check(Array.isArray(b.members)&&b.members.length>0&&b.members.length<=50&&new Set(b.members).size===b.members.length&&b.members.every(x=>user.local?x===who:x!==who&&user.eligible?.includes(x)),"请选择本次参会审批成员，发起人不得参与表决");
-   check(Number.isInteger(b.threshold)&&b.threshold>=1&&b.threshold<=b.members.length,"请检查通过票数");
+   check(Array.isArray(b.members)&&b.members.length>0&&b.members.length<=50&&new Set(b.members).size===b.members.length&&b.members.every(x=>user.local?(x===who||simulation.includes(x)):x!==who&&user.eligible?.includes(x)),"请选择本次参会审批成员，发起人不得参与表决");
+   const rule=b.rule??rules[0],quorum=b.quorum??1;
+   check(rules.includes(rule),"请选择表决规则");
+   check(Number.isInteger(quorum)&&quorum>=1&&quorum<=b.members.length,"最低有效人数须在参会人数以内");
+   if(rule===rules[0])check(Number.isInteger(b.threshold)&&b.threshold>=1&&b.threshold<=b.members.length,"请检查通过票数");
    const repeats=duplicates(db,r);
    check(!repeats.length||text(b.explanation,500),"有同名或同信用代码项目，请记录查重结论");
    m={id,project:r.id,subject:b.subject,place:b.place,date:b.date,members:b.members,threshold:b.threshold,author:who,created:today,memo:b.memo,values:b.values,score:score(b.values),votes:[],status:"表决中",duplicates:repeats.map(x=>x.项目名称),explanation:repeats.length?b.explanation:"",snapshot:{项目名称:r.项目名称,企业全称:r.企业全称,拟投资金额:r.拟投资金额,投前估值:r.投前估值,投资轮次:r.投资轮次,项目状态:r.项目状态}};
+   m.rule=rule;m.quorum=quorum;
+   m.threshold=tally(m).needed;
+   m.originalThreshold=m.threshold;
    if(b.deadline){
     check(validDate(b.deadline)&&b.deadline>=m.date,"表决截止日不能早于会议日");
     m.deadline=b.deadline;
@@ -218,15 +232,16 @@ const committee=(()=>{
      check(["同意","不同意","弃权"].includes(b.choice),"请选择表决意见");
      m.votes.push({actor:who,date:today,choice:b.choice,comment:b.comment});
     }
-    const eligible=m.members.length-(m.recusals?.length||0);
-    if(eligible<m.threshold)m.status="需重议";
-    else if(m.votes.length===eligible)m.status=m.votes.filter(v=>v.choice==="同意").length>=m.threshold?"已通过":"未通过";
+    const count=tally(m);
+    m.threshold=count.needed;
+    if(count.insufficient)m.status="需重议";
+    else if(m.votes.length===count.eligible)m.status=count.yes>=count.needed?"已通过":"未通过";
    }
    if(m.status!=="表决中")m.closed=today;
   }
   const n=db.notes[r.id]??={};
   (n.变更记录??=[]).unshift({操作:"投委会 · "+m.subject+" · "+(b.action==="extend"?"延期至 "+m.deadline:b.choice==="回避"?"声明回避 · "+m.status:m.status),填写人:who,填写时间:today});
  }
- return {conditionTypes,conditions,resolutionTasks,areas,checklist,items,brief,attention,dimensions,duplicates,score,parse,apply};
+ return {rules,simulation,tally,conditionTypes,conditions,resolutionTasks,areas,checklist,items,brief,attention,dimensions,duplicates,score,parse,apply};
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=committee;

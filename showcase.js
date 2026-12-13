@@ -288,7 +288,7 @@ const demoData=(()=>{
   for(const [i,k] of [0,5,7,15,6,8,16].entries()){
    if(i===4)continue; // Created by the quarterly schedule below.
    const r=d.直投项目管理[k],n=d.notes[r.id],id="task-"+k;
-   const raw=financial(k,"2026Q3"),values=Object.fromEntries(intakeCore.fields("企业").filter(k=>raw[k]!=null).map(k=>[k,String(raw[k])]));
+   const raw=financial(k,"2026Q3"),values=intakeCore.parse("企业",{...raw,从业人数:raw.就业人数,本年累计纳税额:raw.缴纳税费});
    const t={id,target:r.id,kind:"企业",name:r.企业全称,manager:r.项目经理,period:"2026Q3",due:i===6?"2026-12-19":"2026-10-30",status:status[i],history:[{date:"2026-10-01",actor,label:"创建任务"}]};
    if(i<4){
     const reason="请补充主要客户回款说明。";

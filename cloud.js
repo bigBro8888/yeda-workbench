@@ -56,7 +56,7 @@ const cloud = (() => {
   $('header [data-a="collapse"]').innerHTML=icon(13);
   $('header [data-a="work"]').innerHTML=icon(14)+'<span>日常工作</span>';
   $('header [data-a="full"]').innerHTML=icon(15);
-  $("#identity").dataset.initial=actor().slice(0,1);
+  $("#identity").dataset.initial=Array.from(window.demoAccess?.name||actor())[0];
   $("#cy-search").setAttribute("aria-label","搜索基金、项目、功能");
   $("#cy-ai").setAttribute("aria-label","AI 助手");
   if(!team&&!$("#data-mode")){
@@ -156,7 +156,7 @@ const cloud = (() => {
  }
  function home(){
   const jobs=(db.notes.daily||[]).filter(j=>team?canReview(j):j.type==="我的待办");
-  return '<div class="cy-intro"><div><h1>'+esc(actor())+'，你好</h1><span>'+new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})+' · '+(team?"团队工作区":"演示工作区")+'</span></div><div>'+personal.action("导出日历","calendar")+btn("投后管理","nav","投后管理")+btn("财报收集进度","cyReports")+btn("打开项目看板","cyBoard","","primary")+'</div></div>'+
+  return '<div class="cy-intro"><div><h1>'+esc(window.demoAccess?.name||actor())+'，你好</h1><span>'+new Date().toLocaleDateString("zh-CN",{month:"long",day:"numeric",weekday:"long"})+' · '+(team?"团队工作区":"演示工作区")+'</span></div><div>'+personal.action("导出日历","calendar")+btn("投后管理","nav","投后管理")+btn("财报收集进度","cyReports")+btn("打开项目看板","cyBoard","","primary")+'</div></div>'+
   metrics([["基金认缴总额",fmt(total(allFunds(),"基金认缴规模")),"万元 · "+allFunds().length+" 支基金","nav","驾驶舱",1],
    ["直投累计出资",fmt(total(db[project],"累计出资金额")),"万元 · "+db[project].length+" 个项目","nav",project,3],
    ["我的待办",jobs.length,"查看日常工作","work","",5],["风险记录",risks().length,"查看风险明细","riskReset","",8]])+weeklyDesk.banner()+investmentReview.reminders()+mix()+personal.home()+committeeDesk.home();

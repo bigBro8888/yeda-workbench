@@ -1,0 +1,79 @@
+#access-screen{position:relative;isolation:isolate;min-height:max(100dvh,660px);color:#122b55;background:radial-gradient(ellipse at 11% 24%,#fff 0,transparent 53%),linear-gradient(116deg,#e2eeff,#d3e7ff 55%,#f2f7ff);display:grid;align-items:center;overflow:hidden}
+#access-screen[hidden]{display:none}
+#access-screen:before{content:"";position:absolute;inset:0;z-index:-1;background:url(access-city.svg) no-repeat left bottom;background-size:auto min(60vh,50vw);mask-image:linear-gradient(to right,#000 28%,#000b 56%,transparent 96%)}
+.ac-wordmark,.ac-foot{position:absolute;left:5%;display:flex;align-items:center}
+.ac-wordmark{top:5%;font-size:22px;letter-spacing:2px;font-weight:700;gap:12px}
+.ac-wordmark span{font:600 11px 'Segoe UI',sans-serif;letter-spacing:2px;border-left:1px solid #bdcce1;padding:3px 0 3px 16px;color:#55739f}
+.ac-wordmark b{display:grid;place-items:center;width:39px;height:39px;border-radius:11px;background:linear-gradient(145deg,#5fa4fd,#1d52df);box-shadow:0 5px 14px #245bd52b}
+.ac-wordmark svg{width:27px}
+.ac-foot{bottom:4%;font-size:12px;color:#45618a;gap:8px}
+.ac-foot span{border-left:1px solid #95adc9;padding-left:16px}
+.ac-layout{width:min(78%,1330px);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:36px}
+.ac-intro{align-self:flex-start;margin-top:clamp(10px,2vh,32px)}
+.ac-intro div{display:flex;align-items:center;gap:14px;color:#2663c9;letter-spacing:3.6px;font:600 clamp(10px,1vw,14px) 'Segoe UI',sans-serif;letter-spacing:.24em}
+.ac-intro div:before{content:"";width:36px;height:3px;background:#3576ef}
+.ac-intro h1{font-size:clamp(38px,4.25vw,76px);font-weight:700;letter-spacing:.06em;margin:12px 0 16px;line-height:1.3;color:#113571}
+.ac-intro p{font-size:clamp(15px,1.24vw,21px);color:#4a6893;letter-spacing:2px;margin:0;display:flex;align-items:center;gap:18px}
+.ac-intro p span{width:4px;height:4px;background:#709ce0;border-radius:50%}
+#access-login{width:clamp(390px,31vw,470px);padding:clamp(36px,3.48vw,54px);border-radius:22px;background:#fffffffa;border:1px solid white;box-shadow:0 18px 75px #2451a922,0 3px 12px #2851990a}
+#access-login h2{font-size:28px;color:#172d51;line-height:1.4;letter-spacing:1px;margin:0}
+#access-hint{color:#667b99;margin:7px 0 30px}
+#access-login label,#ac-editor label{font-weight:500;color:#284166;display:grid;gap:9px;margin-top:21px}
+.ac-pass{display:flex;position:relative;align-items:center;min-width:0}
+.ac-pass svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65}
+.ac-pass>svg{position:absolute;left:15px;color:#8397b5}
+.ac-pass button{display:grid;place-items:center;background:none;color:#7b90af;border:0;position:absolute;right:4px;padding:10px}
+.ac-pass button:hover{color:#215cdb}
+.ac-pass button[aria-pressed=false] .ac-slash{display:none}
+#access-login .ac-pass input,#ac-editor input,#ac-editor select,#ac-result input{display:block;min-width:0;border:1px solid #d5deed;border-radius:9px;height:48px;padding:0 43px;width:100%;font:400 15px "Segoe UI","Microsoft YaHei",sans-serif;color:#182d53;background:#fff;transition:.2s}
+#access-login .ac-pass input::placeholder,#ac-editor input::placeholder{color:#94a4bc;font-size:14px}
+#access-login .ac-pass input:focus,#ac-editor :is(input,select):focus{border-color:#407df1;box-shadow:0 0 0 3px #2d69ea15;outline:none}
+#access-login .ac-check{display:flex;align-items:center;gap:7px;cursor:pointer;margin-top:17px;width:fit-content;font-size:13px;color:#546989}
+.ac-check input{accent-color:#2867eb;margin:0;width:15px;height:15px}
+#access-submit{border:none;display:block;width:100%;height:49px;color:white;background:linear-gradient(100deg,#3079f7,#245bea);box-shadow:0 7px 17px #215fe02b;border-radius:9px;font-size:16px;letter-spacing:.28em;text-indent:.28em;font-weight:600;margin-top:25px}
+#access-submit:hover{filter:brightness(.94)}
+#access-error:not(:empty),#ac-editor [role=alert]:not(:empty){margin-top:14px;color:#c63240;font-size:13px}
+#access-panel{width:min(540px,94vw);padding:0;border-radius:16px;max-height:90dvh;box-shadow:0 20px 60px #17366b30}
+#access-panel::backdrop{background:#13274958}
+#access-panel.ac-small{width:min(420px,94vw)}
+#identity:not([data-a]){max-width:min(24vw,180px);white-space:nowrap;display:flex;align-items:center}
+#identity:not([data-a]):before{flex:none}
+#identity:not([data-a]) span{overflow:hidden;text-overflow:ellipsis}
+#identity:not([data-a]):after{content:"⌄"}
+.ac-top,.ac-actions,.ac-row,.ac-person,.ac-buttons{display:flex;align-items:center;gap:12px}
+.ac-top,.ac-actions{justify-content:space-between}
+.ac-top{padding:17px 24px;border-bottom:1px solid #e5ebf5;font-size:18px}
+.ac-x{font-size:22px;padding:0 6px;border:0;color:#70819c}
+.ac-inner{padding:22px 24px}
+.ac-person{padding:15px;background:#f0f6ff;border-radius:10px}
+.ac-person i{display:grid;place-items:center;width:39px;height:39px;border-radius:50%;background:#306dec;color:white;font-style:normal;font-size:17px}
+.ac-person div,.ac-row div{flex:1;min-width:0;overflow-wrap:anywhere}
+.ac-inner small{display:block;color:#7586a1;margin-top:3px;font-size:12px}
+.ac-inner button{font-size:13px;white-space:nowrap;padding:8px 11px}
+.ac-actions{margin:21px 0 8px}
+.ac-users{overflow:auto;max-height:36vh}
+.ac-row{padding:13px 6px;border-bottom:1px solid #ecf0f6;gap:6px}
+.ac-row button:last-child{border:0;background:none;color:#245bc8}
+.ac-current{background:#f4f9ff}
+.ac-empty{padding:28px 5px;text-align:center;color:#7586a1;border:1px dashed #d8e1f1;border-radius:9px;margin-top:15px}
+.ac-note{font-size:13px;color:#62748d;line-height:1.7;margin:17px 0 0}
+#ac-editor label:first-child{margin:0}
+#ac-editor input,#ac-editor select,#ac-result input{height:41px;padding:0 12px;font-size:14px}
+#ac-editor .ac-pass input{padding-right:44px}
+.ac-buttons{margin-top:24px;justify-content:flex-end}
+#ac-result:not(:empty){margin-top:13px;font-size:13px;color:#2260dd}
+#ac-loading{position:fixed;inset:0;display:grid;place-content:center;background:#f6faff;color:#2563db;z-index:100}
+@media(max-width:1080px){.ac-layout{width:87%}}
+@media(max-width:860px){
+ #access-screen{min-height:max(100dvh,600px)}
+ .ac-layout{justify-content:center;width:92%}
+ .ac-intro,.ac-wordmark span{display:none}
+ .ac-wordmark{font-size:19px;top:4%}
+ .ac-wordmark:after{content:"投资管理系统";font-size:15px;color:#46618e;font-weight:500;letter-spacing:1px;border-left:1px solid #b4c6e2;padding-left:13px}
+ #access-login{max-width:100%;padding:30px 26px}
+ #access-screen:before{background-size:auto 48vh;opacity:.65}
+ .ac-inner{padding:17px}
+ .ac-row{flex-wrap:wrap}
+ .ac-row div{min-width:134px}
+ .ac-foot{bottom:3%}
+}

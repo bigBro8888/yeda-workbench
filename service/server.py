@@ -132,7 +132,13 @@ class Handler(BaseHTTPRequestHandler):
                     html=(ROOT/"service"/"login.html").read_text(encoding="utf8").replace("{{ACTION}}","setup" if setup else "login").replace("{{TITLE}}","创建首位管理员" if setup else "登录团队工作区")
                     html=html.replace("{{SSO}}",'<button type="button" id="sso">使用已绑定的飞书账号登录</button>' if not setup and feishu_login.config(self.server.origin) else "")
                 else:
-                    html=(ROOT/"index.html").read_text(encoding="utf8").replace('<script src="catalog.js','<script src="/session.js"></script><script src="catalog.js')
+                    html=(ROOT/"index.html").read_text(encoding="utf8")
+                    # Authenticated team pages use only the server session, never a demo invitation.
+                    if '<template id="access-app">' in html:
+                        shell,rest=html.split("<!--static-login-->",1)
+                        app=rest.split('<template id="access-app">',1)[1].split('</template>',1)[0]
+                        html=shell+app+rest.split("<!--end-static-login-->",1)[1]
+                    html=html.replace('<script src="catalog.js','<script src="/session.js"></script><script src="catalog.js')
                 return self.send(200,html.encode(),"text/html; charset=utf-8")
             if method=="POST" and resource in ("/api/setup","/api/login"):
                 body=json.loads(self.incoming(2048))

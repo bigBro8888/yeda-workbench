@@ -66,9 +66,25 @@
  const eyeHTML=el("#access-eye").outerHTML.replace('id="access-eye"',"");
  const site=new URL("./",location.href).href;
  async function directory(){
-  const res=await fetch("demo-users.json?v="+Date.now(),{cache:"no-store"});
+  const res=await fetch("demo-users.json?v="+Date.now(),{cache:"no-store",signal:AbortSignal.timeout(9000)});
   if(!res.ok)throw Error("目录暂时不可用");
   return res.json();
+ }
+ // A push precedes the Pages build. Fetch the public directory only,
+ // never send names, credentials or cookies to the repository endpoint.
+ async function loginDirectory(){
+  if(location.hostname!=="bigbro8888.github.io")return {data:await directory(),latest:true};
+  const pages=directory().catch(()=>null);
+  try{
+   const url="https://api.github.com/repos/bigBro8888/yeda-workbench/contents/demo-users.json?ref=main&v="+Date.now();
+   const res=await fetch(url,{headers:{Accept:"application/vnd.github.raw+json"},cache:"no-store",
+    credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(3200)});
+   if(res.ok){
+    const data=await res.json();
+    if(data&&Object.keys(data).some(key=>/^[\w-]{43}$/.test(key)))return {data,latest:true};
+   }
+  }catch{}
+  return {data:await pages,latest:false};
  }
  async function publish(row){
   const user=(await lookup(row.name)).slice(-43);
@@ -85,6 +101,31 @@
   const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const head=title=>'<div class="ac-top"><strong>'+title+'</strong><button type="button" aria-label="关闭" class="ac-x">×</button></div>';
   const close=()=>dialog.querySelector(".ac-x").onclick=()=>dialog.close();
+  async function monitor(rows,focusId){
+   const result=el("#ac-result");
+   const checks=await Promise.all(rows.map(async (row,i)=>({
+    row,key:(await lookup(row.name)).slice(-43),label:dialog.querySelector('[data-status="'+i+'"]')
+   })));
+   const active=()=>dialog.open&&result.isConnected;
+   async function poll(){
+    if(!active())return;
+    const data=await directory().catch(()=>null);
+    if(!active())return;
+    let waiting=false;
+    for(const {row,key,label} of checks){
+     if(!row.published&&!data?.[key])continue;
+     const current=data?.[key]&&(!row.token||row.token===data[key]);
+     const pending=!current&&Date.now()-row.submittedAt<180000;
+     waiting||=pending;
+     label.textContent=current?"已生效":pending?"正在同步…":!data?"暂时无法核对":"请核对最新设置";
+     label.style.color=current?"#188465":"#986011";
+     if(focusId&&row.id===focusId)message(result,current?"公网已生效，可以在其他浏览器登录。":
+      pending?"保存成功，正在等待公网同步，无需重复保存。":"暂时无法确认公网状态，请稍后重新打开用户管理查看。");
+    }
+    if(waiting)setTimeout(poll,5000);
+   }
+   await poll();
+  }
   function list(focusId){
    const rows=claim.admin?users():[];
    if(claim.admin&&!rows.some(u=>u.name==="demo"))rows.push({name:"demo",published:true});
@@ -92,7 +133,7 @@
    dialog.innerHTML=head(claim.admin?"用户管理":"我的账号")+
     '<div class="ac-inner"><div class="ac-person"><i>'+escape(Array.from(claim.name)[0])+'</i><div><b>'+escape(claim.name)+'</b><small>'+(claim.admin?"管理员":"访问用户")+'</small></div><button type="button" id="ac-logout">退出登录</button></div>'+
     (claim.admin?'<div class="ac-actions"><b>访问用户 · '+rows.length+'</b><button type="button" class="primary" id="ac-add">＋ 新增用户</button></div>'+
-     '<div class="ac-users">'+rows.map((u,i)=>'<div class="ac-row'+(u.id&&u.id===focusId?" ac-current":"")+'"><div><b>'+escape(u.name)+'</b><small>'+(u.name==="demo"?"客户演示账号":u.published?"访问用户":"旧账号 · 请重新设置密码")+'</small></div><button type="button" data-edit="'+i+'">'+(u.published?"修改密码":"设置密码")+'</button></div>').join("")+'</div>'+
+     '<div class="ac-users">'+rows.map((u,i)=>'<div class="ac-row'+(u.id&&u.id===focusId?" ac-current":"")+'"><div><b>'+escape(u.name)+'</b><small data-status="'+i+'">'+(u.published?"正在核对…":"旧账号 · 请重新设置密码")+'</small></div><button type="button" data-edit="'+i+'">'+(u.published?"修改密码":"设置密码")+'</button></div>').join("")+'</div>'+
      '<div class="ac-actions"><b>统一登录地址</b><button id="ac-copy" type="button">复制网址</button></div><div style="overflow-wrap:anywhere;color:#275ed9">'+escape(site)+'</div><div role="status" id="ac-result"></div>':'')+'</div>';
    close();
    el("#ac-logout").onclick=logout;
@@ -104,9 +145,10 @@
      try{await navigator.clipboard.writeText(site);message(result,"网址已复制。")}
      catch{result.innerHTML='请手动复制网址<input readonly aria-label="登录网址">';result.lastChild.value=site;result.lastChild.select()}
     };
-    if(focusId)message(el("#ac-result"),"账号已保存，预计 1 分钟后可通过统一网址登录。");
+    if(focusId)message(el("#ac-result"),"正在核对公网状态，无需重复保存。");
    }
    if(!dialog.open)dialog.showModal();
+   if(claim.admin)monitor(rows,focusId);
   }
   function edit(existing){
    dialog.innerHTML=head(existing?"设置密码":"新增用户")+
@@ -133,7 +175,7 @@
      const row=await issue(name,password,existing?.id||crypto.randomUUID(),signingKey);
      if(!f.isConnected||!dialog.open)return;
      await publish(row);
-     store.setItem(ledger,JSON.stringify([{...row,published:true},...users().filter(u=>u.name!==name)]));
+     store.setItem(ledger,JSON.stringify([{...row,published:true,submittedAt:Date.now()},...users().filter(u=>u.name!==name)]));
      if(f.isConnected&&dialog.open)list(row.id);
     }catch{message(status,"保存失败。请在管理员电脑上打开「启动账号管理」，允许浏览器访问本机后重试。")}
     finally{button.disabled=false;button.textContent="保存"}
@@ -210,14 +252,14 @@
     signingKey=await unlock(password);
     ticket=await sign({name,id:"admin",admin:true,until:Date.now()+8*hour},signingKey);
    }else{
-    let current;
-    try{current=(await directory())[key.slice(-43)]}catch{
-     if(!pending)return message(error,"暂时无法连接，请稍后重试。");
-    }
+    const {data:accounts,latest}=await loginDirectory();
+    if(!accounts&&!pending)return message(error,"暂时无法读取账号信息，请稍后重试。");
+    const current=accounts?.[key.slice(-43)];
     // Previously issued links still work until the account moves to the shared directory.
     token=current??pending??store.getItem(key)??users().find(u=>u.name===name)?.token;
-    if(!token)return message(error,"用户名或密码有误。");
-    ticket=await openInvite(name,password,token);
+    const failed=latest?"用户名或密码有误。":"暂未验证通过。若刚新增账号或改过密码，请等管理员确认已生效后重试。";
+    if(!token)return message(error,failed);
+    try{ticket=await openInvite(name,password,token)}catch{return message(error,failed)}
    }
    const data=await verify(ticket);
    if(data.name!==name)throw Error();

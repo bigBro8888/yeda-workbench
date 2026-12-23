@@ -14,7 +14,7 @@
  const lookup=async name=>prefix+"user."+encode(await crypto.subtle.digest("SHA-256",enc.encode(name)));
  const el=s=>document.querySelector(s),form=el("#access-login"),error=el("#access-error");
  const message=(target,value)=>{target.textContent=value};
- const stamp=ts=>new Date(ts).toLocaleString("zh-CN",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false});
+
  let signingKey=null,claim=null,active=null;
  async function derive(password,salt){
   const raw=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveKey"]);
@@ -36,8 +36,8 @@
   if(!data.name||!data.id||!Number.isSafeInteger(data.until)||data.admin!==(data.name===admin))throw Error();
   return data;
  }
- async function issue(name,password,days,id,key){
-  const until=Date.now()+days*24*hour,salt=rand(16),iv=rand(12);
+ async function issue(name,password,id,key){
+  const until=253402300799000,salt=rand(16),iv=rand(12);
   const ticket=await sign({name,id,until,admin:false},key);
   const box=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:enc.encode(name)},await derive(password,salt),enc.encode(ticket));
   return {name,id,until,token:[salt,iv,box].map(encode).join(".")};
@@ -64,7 +64,22 @@
   };
  }
  const eyeHTML=el("#access-eye").outerHTML.replace('id="access-eye"',"");
- const inviteURL=user=>new URL("./",location.href).href+"#invite="+user.token;
+ const site=new URL("./",location.href).href;
+ async function directory(){
+  const res=await fetch("demo-users.json?v="+Date.now(),{cache:"no-store"});
+  if(!res.ok)throw Error("目录暂时不可用");
+  return res.json();
+ }
+ async function publish(row){
+  const user=(await lookup(row.name)).slice(-43);
+  const payload={purpose:"demo-user",user,token:row.token,time:Date.now()};
+  const approval=await sign(payload,signingKey);
+  const res=await fetch("http://127.0.0.1:18776/account",{
+   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({approval}),
+   signal:AbortSignal.timeout(60000)
+  });
+  if(!res.ok)throw Error();
+ }
  function account(){
   const dialog=el("#access-panel");
   const escape=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -72,33 +87,33 @@
   const close=()=>dialog.querySelector(".ac-x").onclick=()=>dialog.close();
   function list(focusId){
    const rows=claim.admin?users():[];
+   if(claim.admin&&!rows.some(u=>u.name==="demo"))rows.push({name:"demo",published:true});
    dialog.classList.toggle("ac-small",!claim.admin);
-   dialog.innerHTML=head(claim.admin?"访问用户管理":"我的账号")+
-    '<div class="ac-inner"><div class="ac-person"><i>'+escape(Array.from(claim.name)[0])+'</i><div><b>'+escape(claim.name)+'</b><small>'+(claim.admin?"管理员":"访问用户 · 有效至 "+stamp(claim.until))+'</small></div><button type="button" id="ac-logout">退出登录</button></div>'+
-    (claim.admin?'<div class="ac-actions"><b>访问用户 · '+rows.length+'</b><button type="button" class="primary" id="ac-add">＋ 新增访问用户</button></div>'+
-     (rows.length?'<div class="ac-users">'+rows.map((u,i)=>'<div class="ac-row'+(u.id===focusId?" ac-current":"")+'"><div><b>'+escape(u.name)+'</b><small>'+(u.until>Date.now()?"有效至 ":"已过期 · ")+stamp(u.until)+'</small></div><button type="button" data-copy="'+i+'" '+(u.until>Date.now()?"":"disabled")+'>复制邀请链接</button><button type="button" data-renew="'+i+'">重新签发</button></div>').join("")+'</div>':'<div class="ac-empty">暂未添加访问用户</div>')+
-     '<p class="ac-note">邀请记录仅保存在当前浏览器。首次登录请将专属链接和账号密码分别发给客户。已发链接到期前仍然有效。</p><div role="status" id="ac-result"></div>':'')+'</div>';
+   dialog.innerHTML=head(claim.admin?"用户管理":"我的账号")+
+    '<div class="ac-inner"><div class="ac-person"><i>'+escape(Array.from(claim.name)[0])+'</i><div><b>'+escape(claim.name)+'</b><small>'+(claim.admin?"管理员":"访问用户")+'</small></div><button type="button" id="ac-logout">退出登录</button></div>'+
+    (claim.admin?'<div class="ac-actions"><b>访问用户 · '+rows.length+'</b><button type="button" class="primary" id="ac-add">＋ 新增用户</button></div>'+
+     '<div class="ac-users">'+rows.map((u,i)=>'<div class="ac-row'+(u.id&&u.id===focusId?" ac-current":"")+'"><div><b>'+escape(u.name)+'</b><small>'+(u.name==="demo"?"客户演示账号":u.published?"访问用户":"旧账号 · 请重新设置密码")+'</small></div><button type="button" data-edit="'+i+'">'+(u.published?"修改密码":"设置密码")+'</button></div>').join("")+'</div>'+
+     '<div class="ac-actions"><b>统一登录地址</b><button id="ac-copy" type="button">复制网址</button></div><div style="overflow-wrap:anywhere;color:#275ed9">'+escape(site)+'</div><div role="status" id="ac-result"></div>':'')+'</div>';
    close();
    el("#ac-logout").onclick=logout;
    if(claim.admin){
     el("#ac-add").onclick=()=>edit(null);
-    for(const btn of dialog.querySelectorAll("[data-renew]"))btn.onclick=()=>edit(rows[btn.dataset.renew]);
-    for(const btn of dialog.querySelectorAll("[data-copy]"))btn.onclick=async()=>{
-     const link=inviteURL(rows[btn.dataset.copy]),result=el("#ac-result");
-     try{await navigator.clipboard.writeText(link);message(result,"邀请链接已复制，请单独告知客户用户名和密码。")}
-     catch{result.innerHTML='请手动复制邀请链接<input readonly aria-label="邀请链接">';result.lastChild.value=link;result.lastChild.select()}
+    for(const btn of dialog.querySelectorAll("[data-edit]"))btn.onclick=()=>edit(rows[btn.dataset.edit]);
+    el("#ac-copy").onclick=async()=>{
+     const result=el("#ac-result");
+     try{await navigator.clipboard.writeText(site);message(result,"网址已复制。")}
+     catch{result.innerHTML='请手动复制网址<input readonly aria-label="登录网址">';result.lastChild.value=site;result.lastChild.select()}
     };
-    if(focusId)message(el("#ac-result"),"已生成专属邀请，请复制链接。");
+    if(focusId)message(el("#ac-result"),"账号已保存，预计 1 分钟后可通过统一网址登录。");
    }
    if(!dialog.open)dialog.showModal();
   }
   function edit(existing){
-   dialog.innerHTML=head(existing?"重新签发邀请":"新增访问用户")+
-    '<form class="ac-inner" id="ac-editor"><label>用户名<input name="username" autocomplete="off" placeholder="输入客户登录名" required></label>'+
-    '<label>密码<span class="ac-pass"><input type="password" name="password" autocomplete="new-password" placeholder="设置登录密码" required>'+eyeHTML+'</span></label>'+
-    '<label>邀请有效期<select name="duration"><option value="1">1 天</option><option value="7">7 天</option><option value="30" selected>30 天</option><option value="90">90 天</option><option value="365">1 年</option></select></label>'+
-    (!signingKey?'<label>管理员密码<input type="password" autocomplete="current-password" name="confirm" placeholder="刷新页面后需要重新验证签发身份" required></label>':'')+
-    '<p class="ac-note">'+(existing?"新邀请使用新密码，旧链接及其原密码到期前仍有效。":"请自行留存密码。首次登录须打开专属链接，密码不包含在链接中。")+'</p><div role="alert"></div><div class="ac-buttons"><button type="button">取消</button><button class="primary">生成邀请链接</button></div></form>';
+   dialog.innerHTML=head(existing?"设置密码":"新增用户")+
+    '<form class="ac-inner" id="ac-editor"><label>用户名<input name="username" autocomplete="off" placeholder="请输入用户名" required></label>'+
+    '<label>密码<span class="ac-pass"><input type="password" name="password" autocomplete="new-password" placeholder="请输入密码" required>'+eyeHTML+'</span></label>'+
+    (!signingKey?'<label>管理员密码<input type="password" autocomplete="current-password" name="confirm" placeholder="请确认管理员身份" required></label>':'')+
+    '<div role="alert"></div><div class="ac-buttons"><button type="button">取消</button><button class="primary">保存</button></div></form>';
    close();
    const f=el("#ac-editor"),user=f.elements.username,status=f.querySelector("[role=alert]");
    eye(f.querySelector(".ac-pass button"));
@@ -107,21 +122,21 @@
    f.onsubmit=async e=>{
     e.preventDefault();e.stopPropagation();
     const name=user.value.trim(),password=f.elements.password.value,button=f.querySelector(".primary");
+    if(button.disabled)return;
     if(!name||!password)return message(status,"请输入用户名和密码");
-    if(name===admin||users().some(u=>u.name===name&&u.id!==existing?.id))return message(status,"该用户名已存在");
-    button.disabled=true;
+    if(name===admin||!existing&&(name==="demo"||users().some(u=>u.name===name)))return message(status,"该用户名已存在");
+    button.disabled=true;button.textContent="保存中…";message(status,"");
     try{
      if(!signingKey){
       try{signingKey=await unlock(f.elements.confirm.value)}catch{return message(status,"管理员密码有误")}
      }
-     const row=await issue(name,password,Number(f.elements.duration.value),existing?.id||crypto.randomUUID(),signingKey);
+     const row=await issue(name,password,existing?.id||crypto.randomUUID(),signingKey);
      if(!f.isConnected||!dialog.open)return;
-     const saved=users().filter(u=>u.id!==row.id);
-     if(saved.some(u=>u.name===name))return message(status,"该用户名已存在");
-     store.setItem(ledger,JSON.stringify([row,...saved]));
-     list(row.id);
-    }catch{message(status,"未能保存邀请，请检查浏览器可用存储空间。")}
-    finally{button.disabled=false}
+     await publish(row);
+     store.setItem(ledger,JSON.stringify([{...row,published:true},...users().filter(u=>u.name!==name)]));
+     if(f.isConnected&&dialog.open)list(row.id);
+    }catch{message(status,"保存失败。请在管理员电脑上打开「启动账号管理」，允许浏览器访问本机后重试。")}
+    finally{button.disabled=false;button.textContent="保存"}
    };
   }
   list();
@@ -195,20 +210,25 @@
     signingKey=await unlock(password);
     ticket=await sign({name,id:"admin",admin:true,until:Date.now()+8*hour},signingKey);
    }else{
-    token=pending??store.getItem(key)??users().find(u=>u.name===name)?.token;
-    if(!token)return message(error,"请核对账号密码，首次登录请打开专属邀请链接。");
+    let current;
+    try{current=(await directory())[key.slice(-43)]}catch{
+     if(!pending)return message(error,"暂时无法连接，请稍后重试。");
+    }
+    // Previously issued links still work until the account moves to the shared directory.
+    token=current??pending??store.getItem(key)??users().find(u=>u.name===name)?.token;
+    if(!token)return message(error,"用户名或密码有误。");
     ticket=await openInvite(name,password,token);
    }
    const data=await verify(ticket);
    if(data.name!==name)throw Error();
-   if(data.until<=Date.now())return message(error,"邀请已到期，请联系管理员重新签发。");
+   if(data.until<=Date.now())return message(error,"账号已到期，请联系管理员。");
    if(token)store.setItem(key,token);
    if(form.elements.remember.checked)store.setItem(prefix+"remember",name);else store.removeItem(prefix+"remember");
    active={ticket,until:Math.min(data.until,Date.now()+8*hour)};
    tab.setItem(session,JSON.stringify(active));
    tab.removeItem(prefix+"pending");
    claim=data;
-  }catch{message(error,"用户名或密码有误，请核对账号和邀请链接。")}
+  }catch{message(error,"用户名或密码有误。")}
   finally{submit.disabled=false;submit.textContent="登录"}
   if(claim)await start();
  };

@@ -14,7 +14,7 @@ async function issue(){
  const key=await subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},material,{name:'AES-GCM',length:256},false,['encrypt']);
  const encrypted=await subtle.encrypt({name:'AES-GCM',iv},key,await subtle.exportKey('pkcs8',keys.privateKey));
  const data={pub,salt:b64(salt),iv:b64(iv),box:b64(encrypted)};
- fs.writeFileSync(target,'\ufeff业达投资管理系统 · 公网演示管理员\r\nhttps://bigbro8888.github.io/yeda-workbench/\r\n用户名：admin\r\n密码：'+password+'\r\n\r\n请单独保管，不要转发给客户。点击右上角 admin → 新增访问用户，设置用户名、密码和有效期，复制专属邀请链接发给客户。已发出的链接在到期前仍可使用。请保留管理员浏览器中的邀请记录。\r\n',{flag:'wx'});
+ fs.writeFileSync(target,'\ufeff业达投资管理系统 · 公网演示管理员\r\nhttps://bigbro8888.github.io/yeda-workbench/\r\n用户名：admin\r\n密码：'+password+'\r\n\r\n请单独保管，不要转发给客户。点击右上角 admin → 新增用户，输入用户名和密码后保存。客户使用同一个网址登录。\r\n',{flag:'wx'});
  fs.writeFileSync(config,'window.demoIssuer='+JSON.stringify(data)+';\n',{flag:'wx'});
  console.log('已生成管理员凭据并核对文件：',fs.readFileSync(target,'utf8').includes(password));
 }

@@ -1,12 +1,7 @@
 #access-screen{position:relative;isolation:isolate;min-height:max(100dvh,660px);color:#122b55;background:radial-gradient(ellipse at 11% 24%,#fff 0,transparent 53%),linear-gradient(116deg,#e2eeff,#d3e7ff 55%,#f2f7ff);display:grid;align-items:center;overflow:hidden}
 #access-screen[hidden]{display:none}
 #access-screen:before{content:"";position:absolute;inset:0;z-index:-1;background:url(access-city.svg) no-repeat left bottom;background-size:auto min(60vh,50vw);mask-image:linear-gradient(to right,#000 28%,#000b 56%,transparent 96%)}
-.ac-wordmark,.ac-foot{position:absolute;left:5%;display:flex;align-items:center}
-.ac-wordmark{top:5%;font-size:22px;letter-spacing:2px;font-weight:700;gap:12px}
-.ac-wordmark span{font:600 11px 'Segoe UI',sans-serif;letter-spacing:2px;border-left:1px solid #bdcce1;padding:3px 0 3px 16px;color:#55739f}
-.ac-wordmark b{display:grid;place-items:center;width:39px;height:39px;border-radius:11px;background:linear-gradient(145deg,#5fa4fd,#1d52df);box-shadow:0 5px 14px #245bd52b}
-.ac-wordmark svg{width:27px}
-.ac-foot{bottom:4%;font-size:12px;color:#45618a;gap:8px}
+.ac-foot{position:absolute;left:5%;bottom:4%;display:flex;align-items:center;font-size:12px;color:#45618a;gap:8px}
 .ac-foot span{border-left:1px solid #95adc9;padding-left:16px}
 .ac-layout{width:min(78%,1330px);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:36px}
 .ac-intro{align-self:flex-start;margin-top:clamp(10px,2vh,32px)}
@@ -67,9 +62,7 @@
 @media(max-width:860px){
  #access-screen{min-height:max(100dvh,600px)}
  .ac-layout{justify-content:center;width:92%}
- .ac-intro,.ac-wordmark span{display:none}
- .ac-wordmark{font-size:19px;top:4%}
- .ac-wordmark:after{content:"投资管理系统";font-size:15px;color:#46618e;font-weight:500;letter-spacing:1px;border-left:1px solid #b4c6e2;padding-left:13px}
+ .ac-intro{display:none}
  #access-login{max-width:100%;padding:30px 26px}
  #access-screen:before{background-size:auto 48vh;opacity:.65}
  .ac-inner{padding:17px}
